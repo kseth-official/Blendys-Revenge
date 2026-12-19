@@ -136,10 +136,6 @@ private:
 	// score counter variables
 	Entity score_counter;
 
-	// Particle System
-	Entity test_particle_emitter;
-	Entity test_particle_emitter_2;
-
 	// C++ random number generator
 	std::default_random_engine rng;
 	std::uniform_real_distribution<float> uniform_dist; // number between 0..1
@@ -147,6 +143,7 @@ private:
 	void hit_player(const int& damage);
 	void hit_enemy(const Entity& target, const int& damage);
 	vec3 get_bullet_explosion_color(Entity bullet_entity) const;
+	void spawn_bullet_explosion(Entity bullet_entity) const;
 
 	// Private Helpers For Initialization
 	void update_blendy_animation(float elapsed_ms_since_last_update);

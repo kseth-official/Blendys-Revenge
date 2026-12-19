@@ -34,7 +34,7 @@ const size_t MAX_CACTUS_POWERUPS = 3;
 const size_t POWERUP_DELAY_MS = 200 * 3;
 const int boss_spawn_score = 5000;
 const float PLAYER_POWERUP_SPAWN_DISTANCE = 150.0f;
-const float protein_coef = 1.6;
+const float protein_coef = 1.6f;
 const float grape_coef = 0.6f;
 const float cherry_coef = 0.8f;
 
@@ -115,7 +115,7 @@ const unsigned int MUSIC_SPEEDUP_THRESHOLD = 1000;
 
 // GAME BALANCE
 
-const float MULTIPLIER = 1;
+const unsigned int MULTIPLIER = 1;
 const unsigned int DODGER_SPAWN_SCORE = 100 * MULTIPLIER;
 const unsigned int ROAMER_SPAWN_SCORE = 300 * MULTIPLIER;
 const unsigned int CHARGER_SPAWN_SCORE = 800 * MULTIPLIER;
@@ -280,10 +280,10 @@ GLFWwindow* WorldSystem::create_window() {
 		|| minion_hurt == nullptr
 		|| minion_dead == nullptr
 		) {
-		fprintf(stderr, "Failed to load sounds\n %s\n %s\n %s\n make sure the data directory is present",
+		fprintf(stderr, "Failed to load sounds\n %s\n %s\n %s\n %s\n %s\n %s\n %s\n %s\n %s\n %s\n %s\n make sure the data directory is present",
 			audio_path("music.wav").c_str(),
 			audio_path("dead_effect.wav").c_str(),
-			audio_path("get_point.wav").c_str()),
+			audio_path("get_point.wav").c_str(),
 			audio_path("music_sped_up.wav").c_str(),
 			audio_path("powerup_pickup_battery.wav").c_str(),
 			audio_path("powerup_pickup_grape.wav").c_str(),
@@ -291,7 +291,7 @@ GLFWwindow* WorldSystem::create_window() {
 			audio_path("powerup_pickup_protein.wav").c_str(),
 			audio_path("hurt_sound.wav").c_str(),
 			audio_path("button_press.wav").c_str(),
-			audio_path("minion_dead_sound.wav").c_str();
+			audio_path("minion_dead_sound.wav").c_str());
 		return nullptr;
 	}
 
@@ -451,17 +451,17 @@ void WorldSystem::update_powerups(float elapsed_ms_since_last_update)
 }
 
 
-vec2 generateRandomEdgePosition(float window_width_px, float window_height_px, std::uniform_real_distribution<float>& uniform_dist, std::mt19937& rng) {
+vec2 generateRandomEdgePosition(float width_px, float height_px, std::uniform_real_distribution<float>& uniform_dist, std::mt19937& rng) {
 	// Randomly select an edge: 0 for bottom, 1 for left, 2 for right
 	int edge = std::uniform_int_distribution<int>(0, 2)(rng);
 
 	switch (edge) {
 	case 0: // Bottom edge (spawn just below visible area)
-		return vec2(50.f + uniform_dist(rng) * (window_width_px - 100.f), window_height_px+200);
+		return vec2(50.f + uniform_dist(rng) * (width_px - 100.f), height_px + 200.f);
 	case 1: // Left edge (spawn just to the left of visible area)
-		return vec2(-200.f, 40.f + uniform_dist(rng) * (window_height_px - 80.f));
+		return vec2(-200.f, 40.f + uniform_dist(rng) * (height_px - 80.f));
 	case 2: // Right edge (spawn just to the right of visible area)
-		return vec2(window_width_px+200, 40.f + uniform_dist(rng) * (window_height_px - 80.f));
+		return vec2(width_px + 200.f, 40.f + uniform_dist(rng) * (height_px - 80.f));
 	default:
 		return vec2(); // This should never happen
 	}
@@ -653,7 +653,7 @@ void WorldSystem::update_boss_animation(float elapsed_ms_since_last_update) {
 
 }
 
-void WorldSystem::update_minion_animation(float elapsed_ms_since_last_update) {
+void WorldSystem::update_minion_animation(float /*elapsed_ms_since_last_update*/) {
 
 	for (int j = 0; j < registry.minions.entities.size(); j++) {
 
@@ -680,8 +680,7 @@ void WorldSystem::update_minion_animation(float elapsed_ms_since_last_update) {
 }
 
 
-void WorldSystem::shootGrapeBullets(RenderSystem* renderer, vec2 pos, vec2 velocity,float up_angle, float angle_diff,int type) {
-	auto& blendy = registry.players.get(player_blendy);
+void WorldSystem::shootGrapeBullets(RenderSystem* renderer_arg, vec2 pos, vec2 /*velocity*/, float up_angle, float angle_diff, int type) {
 	const int num_bullets = 12; 
 	const float angle_increment = 2 * M_PI / num_bullets; // Angle increment for each bullet
 
@@ -691,12 +690,12 @@ void WorldSystem::shootGrapeBullets(RenderSystem* renderer, vec2 pos, vec2 veloc
 		float angle = i * angle_increment;
 
 		// Calculate the velocity based on the angle
-		vec2 velocity = { cos(angle) * bullet_speed, sin(angle) * bullet_speed };
+		vec2 bullet_velocity = { cos(angle) * bullet_speed, sin(angle) * bullet_speed };
 
 		// calculate final angle for bullet
 		float final_angle = up_angle + angle_diff + angle;
 
-		create_bullet(renderer, pos, velocity, final_angle, type);
+		create_bullet(renderer_arg, pos, bullet_velocity, final_angle, type);
 	}	
 }
 
@@ -735,7 +734,7 @@ void WorldSystem::update_bullets(float elapsed_ms_since_last_update) {
 					bullet_timer = bullet_launch_interval;
 				}
 				else if (blendy.pattern_type == 1) {
-					angle_diff = -3.02989;
+					angle_diff = -3.02989f;
 					shootGrapeBullets(renderer, blendy_pos, bullet_direction, angle_diff, up_angle, blendy.bullet_type);
 					bullet_timer = bullet_launch_interval;
 				}
@@ -767,10 +766,10 @@ void WorldSystem::update_bullets(float elapsed_ms_since_last_update) {
 				float multi_1 = 1;
 				float multi_2 = 1;
 				if (blendy.pattern_type == 1) {
-					multi_1 = 0.6; 
+					multi_1 = 0.6f; 
 				}
 				if (blendy.pattern_type == 1) {
-					multi_1 = 0.8;
+					multi_1 = 0.8f;
 				}
 
 				if (blendy.protein_powerup_duration_ms > 0) {
@@ -831,8 +830,6 @@ bool WorldSystem::step(float elapsed_ms_since_last_update) {
 	update_bullets(elapsed_ms_since_last_update);
 	update_player_movement();
 	update_game_music();
-
-	auto& motions_registry = registry.motions;
 
 	if (is_dead) {
 		Motion& player_motion = registry.motions.get(player_blendy);
@@ -914,7 +911,7 @@ void WorldSystem::restart_game() {
 	// Halt any playing music
 	Mix_HaltMusic();
 	// Playing background music
-	Mix_FadeInMusic(background_music, -1, 1000.f);
+	Mix_FadeInMusic(background_music, -1, 1000);
 
 	fprintf(stderr, "Loaded music\n");
 
@@ -950,8 +947,6 @@ void WorldSystem::restart_game() {
 
 	registry.boss_spawned = false;
 
-	test_particle_emitter = create_particle_emitter(CENTER_OF_SCREEN, 2000.f, 30.f, RED, WHITE, 0.05f, 5.f);
-	//test_particle_emitter_2 = create_particle_emitter(CENTER_OF_SCREEN, 2000.f, 50.f, MAGENTA, RED, 0.25f, 10.f);
 	cutscene_active = true;
 	cursor = create_cursor(renderer, { window_width_px / 2,window_height_px / 2 });
 	handle_cutScenes();
@@ -979,7 +974,7 @@ void WorldSystem::update_fps(float elapsed_ms_since_last_update)
 		frame_count++;
 		time_accumulator += elapsed_ms_since_last_update;
 		if (time_accumulator >= 1000.0f) {
-			fps = frame_count * 1000.0f / time_accumulator;
+			fps = static_cast<unsigned int>(frame_count * 1000.0f / time_accumulator);
 			frame_count = 0;
 			time_accumulator = 0.0f;
 
@@ -1013,7 +1008,7 @@ void WorldSystem::hit_player(const int& damage) {
 			motion.angle = { 0.0f };
 			registry.deathTimers.emplace(player_blendy);
 			Mix_PlayChannel(-1, dead_sound, 0);
-			Mix_FadeOutMusic(1500.f);
+			Mix_FadeOutMusic(1500);
 			Mix_HaltMusic();
 		}
 		else if (player.shield > 0) {
@@ -1042,6 +1037,27 @@ vec3 WorldSystem::get_bullet_explosion_color(Entity bullet_entity) const
 	return glm::clamp(base_color * tint, vec3(0.f), vec3(1.f));
 }
 
+void WorldSystem::spawn_bullet_explosion(Entity bullet_entity) const
+{
+	if (!registry.motions.has(bullet_entity))
+	{
+		return;
+	}
+
+	const vec2 impact_position = registry.motions.get(bullet_entity).position;
+	const vec3 start_color = get_bullet_explosion_color(bullet_entity);
+	const vec3 end_color = glm::mix(start_color, WHITE, 0.35f);
+	create_particle_emitter(
+		impact_position,
+		BULLET_EXPLOSION_LIFETIME_MS,
+		BULLET_EXPLOSION_CENTRE_OFFSET,
+		start_color,
+		end_color,
+		BULLET_EXPLOSION_VELOCITY,
+		BULLET_EXPLOSION_PARTICLE_SIZE
+	);
+}
+
 void WorldSystem::hit_enemy(const Entity& target, const int& damage) {
 	Minion& minion = registry.minions.get(target);
 	//minion.health -= std::max((damage-minion.armor),1.f);
@@ -1051,12 +1067,12 @@ void WorldSystem::hit_enemy(const Entity& target, const int& damage) {
 	if (blendy.bullet_type != 1 && blendy.bullet_type != 0) {
 		Mix_PlayChannel(-1, minion_hurt, 0);
 		int new_damage = damage * 2;
-		minion.health -= std::max((new_damage - minion.armor), 1.f);
+		minion.health -= static_cast<int>(std::max((new_damage - minion.armor), 1.f));
 	}
 	// blendy does not have cactus powerup regular attack
 	else {
 		Mix_PlayChannel(-1, minion_hurt, 0);
-		minion.health -= std::max((damage - minion.armor), 1.f);
+		minion.health -= static_cast<int>(std::max((damage - minion.armor), 1.f));
 	}
 
 	if (minion.health <= 0) {
@@ -1103,6 +1119,7 @@ void WorldSystem::handle_collisions() {
 			else if (registry.bullets.has(entity_other)) {
 				if (!registry.bullets.get(entity_other).friendly) {
 					int damage = registry.bullets.get(entity_other).damage;
+					spawn_bullet_explosion(entity_other);
 					registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity_other));
 					registry.remove_all_components_of(entity_other);
 					hit_player(damage);
@@ -1164,7 +1181,7 @@ void WorldSystem::handle_collisions() {
 			if (registry.powerUps.has(entity_other)) {
 				if (registry.boss.has(entity)) {
 					PowerUp& powerup = registry.powerUps.get(entity_other);
-					Boss& boss = registry.boss.get(entity);
+					Boss& boss_component = registry.boss.get(entity);
 					Minion& m = registry.minions.get(entity);
 					switch (powerup.type) {
 					case PowerupType::BATTERY:
@@ -1176,27 +1193,27 @@ void WorldSystem::handle_collisions() {
 						if (m.health > m.max_health) m.health = m.max_health;
 						break;
 					case PowerupType::LEMON:
-						boss.bstate = static_cast<BulletState>((int)powerup.type);
-						boss.powerup_duration_ms = 100;
+						boss_component.bstate = static_cast<BulletState>((int)powerup.type);
+						boss_component.powerup_duration_ms = 100;
 						break;
 					case PowerupType::CHERRY:
-						boss.bstate = static_cast<BulletState>((int)powerup.type);
-						boss.powerup_duration_ms = 100;
+						boss_component.bstate = static_cast<BulletState>((int)powerup.type);
+						boss_component.powerup_duration_ms = 100;
 						break;
 					case PowerupType::GRAPE:
-						boss.bstate = static_cast<BulletState>((int)powerup.type);
-						boss.state = BossState::SHOOTING;
-						boss.powerup_duration_ms = 300;
+						boss_component.bstate = static_cast<BulletState>((int)powerup.type);
+						boss_component.state = BossState::SHOOTING;
+						boss_component.powerup_duration_ms = 300;
 						break;
 					case PowerupType::	PROTEIN:
-						boss.bstate = static_cast<BulletState>((int)powerup.type);
-						boss.state = BossState::SHOOTING;
-						boss.powerup_duration_ms = 130;
+						boss_component.bstate = static_cast<BulletState>((int)powerup.type);
+						boss_component.state = BossState::SHOOTING;
+						boss_component.powerup_duration_ms = 130;
 						break;
 					case PowerupType::CACTUS:
-						boss.bstate = static_cast<BulletState>((int)powerup.type);
-						boss.state = BossState::SHOOTING;
-						boss.powerup_duration_ms = 200;
+						boss_component.bstate = static_cast<BulletState>((int)powerup.type);
+						boss_component.state = BossState::SHOOTING;
+						boss_component.powerup_duration_ms = 200;
 						break;
 					default:
 						break;
@@ -1210,20 +1227,7 @@ void WorldSystem::handle_collisions() {
 			auto& bullet = registry.bullets.get(entity);
 			if (registry.minions.has(entity_other) && bullet.friendly) {
 				const int damage = bullet.damage;
-				if (registry.motions.has(entity)) {
-					const vec2 impact_position = registry.motions.get(entity).position;
-					const vec3 start_color = get_bullet_explosion_color(entity);
-					const vec3 end_color = glm::mix(start_color, WHITE, 0.35f);
-					create_particle_emitter(
-						impact_position,
-						BULLET_EXPLOSION_LIFETIME_MS,
-						BULLET_EXPLOSION_CENTRE_OFFSET,
-						start_color,
-						end_color,
-						BULLET_EXPLOSION_VELOCITY,
-						BULLET_EXPLOSION_PARTICLE_SIZE
-					);
-				}
+				spawn_bullet_explosion(entity);
 				hit_enemy(entity_other, damage);
 				registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity));
 				registry.remove_all_components_of(entity);
@@ -1404,17 +1408,17 @@ void WorldSystem::on_key(int key, int, int action, int mod) {
 
 	if (action == GLFW_PRESS) {
 		if (key == GLFW_KEY_MINUS) {
-			float currentMusicVolume = Mix_VolumeMusic(-1);
-			float dead_sound_volume = Mix_VolumeChunk(dead_sound, -1);
-			float get_point_volume = Mix_VolumeChunk(get_point, -1);
+			int currentMusicVolume = Mix_VolumeMusic(-1);
+			int dead_sound_volume = Mix_VolumeChunk(dead_sound, -1);
+			int get_point_volume = Mix_VolumeChunk(get_point, -1);
 			Mix_VolumeMusic(currentMusicVolume - 10);
 			Mix_VolumeChunk(dead_sound, dead_sound_volume - 10);
 			Mix_VolumeChunk(get_point, get_point_volume - 10);
 		}
 		else if (key == GLFW_KEY_EQUAL) {
-			float currentMusicVolume = Mix_VolumeMusic(-1);
-			float dead_sound_volume = Mix_VolumeChunk(dead_sound, -1);
-			float get_point_volume = Mix_VolumeChunk(get_point, -1);
+			int currentMusicVolume = Mix_VolumeMusic(-1);
+			int dead_sound_volume = Mix_VolumeChunk(dead_sound, -1);
+			int get_point_volume = Mix_VolumeChunk(get_point, -1);
 			Mix_VolumeMusic(currentMusicVolume + 10);
 			Mix_VolumeChunk(dead_sound, dead_sound_volume + 10);
 			Mix_VolumeChunk(get_point, get_point_volume + 10);

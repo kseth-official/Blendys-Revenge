@@ -260,7 +260,7 @@ Entity create_directional_light(RenderSystem* renderer, const vec2& position, co
 	return entity;
 }
 
-Entity create_fps_counter(RenderSystem* renderer, const vec2& position, const vec2& bounds, const vec3& color)
+Entity create_fps_counter(RenderSystem* /*renderer*/, const vec2& position, const vec2& bounds, const vec3& color)
 {
 	auto entity = Entity();
 
@@ -281,7 +281,7 @@ Entity create_fps_counter(RenderSystem* renderer, const vec2& position, const ve
 	return entity;
 }
 
-Entity create_score_counter(RenderSystem* renderer, const vec2& position, const vec2& bounds, const vec3& color)
+Entity create_score_counter(RenderSystem* /*renderer*/, const vec2& position, const vec2& bounds, const vec3& color)
 {
 	auto entity = Entity();
 
@@ -606,7 +606,7 @@ Entity create_lemon_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, floa
 	motion.angle = angle;
 	motion.velocity = velocity;
 	motion.scale = vec2(100.0f, 100.0f);
-	auto& bullet = registry.bullets.emplace(entity);
+	registry.bullets.emplace(entity);
 
 	vec3 color = { 40,40,0 };
 	registry.colors.insert(entity, color);
@@ -635,7 +635,7 @@ Entity create_fast_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, float
 	motion.angle = angle;
 	motion.velocity = velocity;
 	motion.scale = vec2(100.0f, 100.0f);
-	auto& bullet = registry.bullets.emplace(entity);
+	registry.bullets.emplace(entity);
 
 	vec3 color = { 40,0,0 };
 	registry.colors.insert(entity, color);
@@ -662,7 +662,7 @@ Entity create_cactus_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, flo
 	motion.angle = angle;
 	motion.velocity = velocity;
 	motion.scale = vec2(50.f, 50.f);
-	auto& bullet = registry.bullets.emplace(entity);
+	registry.bullets.emplace(entity);
 
 	create_mesh(renderer, pos, velocity, { 0.4 * motion.scale.x, 0.8 * motion.scale.y }, angle, entity, TEXTURE_ASSET_ID::BULLET, TEXTURE_ASSET_ID::BULLET_NM, GEOMETRY_BUFFER_ID::BULLET, false);
 
@@ -687,7 +687,7 @@ Entity create_orange_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, flo
 	motion.angle = angle;
 	motion.velocity = velocity;
 	motion.scale = vec2(100.0f, 100.0f);
-	auto& bullet = registry.bullets.emplace(entity);
+	registry.bullets.emplace(entity);
 
 	vec3 color = { 3,1,0 };
 	registry.colors.insert(entity, color);
@@ -722,7 +722,7 @@ Entity create_dodger(RenderSystem* renderer, const vec2& position, const vec2& b
 	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
 
 
-	auto& dodger = registry.shooters.emplace(entity);
+	registry.shooters.emplace(entity);
 
 	registry.renderRequests.insert(
 		entity,
@@ -749,7 +749,7 @@ Entity create_split_shooter(RenderSystem* renderer, const vec2& position, const 
 	motion.scale = vec2({ -bounds.x, bounds.y });
 
 	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
-	auto& dodger = registry.shooters.emplace(entity);
+	registry.shooters.emplace(entity);
 	registry.splitShooters.emplace(entity);
 
 	registry.renderRequests.insert(
@@ -783,7 +783,7 @@ Entity create_charger(RenderSystem* renderer, const vec2& position, const vec2& 
 	registry.colors.insert(entity, color);
 	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
 
-	auto& charger = registry.chargers.emplace(entity);
+	registry.chargers.emplace(entity);
 
 	registry.renderRequests.insert(
 		entity,
@@ -803,9 +803,9 @@ Entity create_boss(RenderSystem* renderer, const vec2& position, const vec2& bou
 	//registry.meshPtrs.emplace(entity, &mesh);
 	auto& motion = registry.motions.emplace(entity);
 	auto& minion = registry.minions.emplace(entity);
-	auto& cleaner = registry.cleaners.emplace(entity);
+	registry.cleaners.emplace(entity);
 
-	auto& boss = registry.boss.emplace(entity);
+	registry.boss.emplace(entity);
 	minion.type = EnemyType::BOSS;
 	minion.score = 10000;
 	motion.angle = 0.f;
@@ -854,7 +854,7 @@ Entity create_tank(RenderSystem* renderer, const vec2& position, const vec2& bou
 	vec3 color = { 0,0,0 };
 	registry.colors.insert(entity, color);
 	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
-	auto& tank = registry.tanks.emplace(entity);
+	registry.tanks.emplace(entity);
 
 	registry.renderRequests.insert(
 		entity,
@@ -886,7 +886,7 @@ Entity create_sniper(RenderSystem* renderer, const vec2& position, const vec2& b
 	registry.colors.insert(entity, color);*/
 	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
 
-	auto& dodger = registry.snipers.emplace(entity);
+	registry.snipers.emplace(entity);
 
 	registry.renderRequests.insert(
 		entity,
@@ -917,7 +917,7 @@ Entity create_roamer(RenderSystem* renderer, const vec2& position, const vec2& b
 
 	std::random_device rd;
 	std::mt19937 eng(rd());
-	std::uniform_real_distribution<> distr(100, 150);
+	std::uniform_real_distribution<float> distr(100.f, 150.f);
 	std::uniform_int_distribution<> signDistr(0, 1);
 
 	float velocityX = distr(eng) * (signDistr(eng) * 2 - 1);
@@ -932,7 +932,7 @@ Entity create_roamer(RenderSystem* renderer, const vec2& position, const vec2& b
 
 	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
 
-	auto& dodger = registry.roamers.emplace(entity);
+	registry.roamers.emplace(entity);
 
 	registry.renderRequests.insert(
 		entity,
@@ -962,7 +962,7 @@ Entity create_cleaner(RenderSystem* renderer, const vec2& position, const vec2& 
 
 	std::random_device rd;
 	std::mt19937 eng(rd());
-	std::uniform_real_distribution<> distr(60, 70);
+	std::uniform_real_distribution<float> distr(60.f, 70.f);
 	std::uniform_int_distribution<> signDistr(0, 1);
 
 	float velocityX = distr(eng) * (signDistr(eng) * 2 - 1);
@@ -1081,7 +1081,7 @@ Entity create_mesh(RenderSystem* renderer, vec2 pos, vec2 scale, float angle, En
 	return entity;
 }
 
-Entity create_cursor(RenderSystem* renderer, const vec2& position)
+Entity create_cursor(RenderSystem* /*renderer*/, const vec2& position)
 {
 	auto entity = Entity();
 	registry.cursor.emplace(entity);
@@ -1147,9 +1147,9 @@ Entity createCutScene(RenderSystem* renderer, vec2 pos, vec2 bounds, int stage)
 		cutScene.text_color[2] = vec3(0.16f, 0.302f, 0.322f);
 		cutScene.text_color[3] = vec3(0.6f, 0.247f, 0.435f);
 		// 0.443, 0.612, 0.639
-		cutScene.text_scale[0] = 1.1;
-		cutScene.text_scale[1] = 1.1;
-		cutScene.text_scale[2] = 1.1;
+		cutScene.text_scale[0] = 1.1f;
+		cutScene.text_scale[1] = 1.1f;
+		cutScene.text_scale[2] = 1.1f;
 		registry.renderRequests.insert(
 			entity,
 			{ TEXTURE_ASSET_ID::CUTSCENE_1_1,
@@ -1175,9 +1175,9 @@ Entity createCutScene(RenderSystem* renderer, vec2 pos, vec2 bounds, int stage)
 		cutScene.text_color[1] = vec3(0.16f, 0.302f, 0.322f);
 		cutScene.text_color[2] = vec3(0.16f, 0.302f, 0.322f);
 		cutScene.text_color[3] = vec3(0.6f, 0.247f, 0.435f);
-		cutScene.text_scale[0] = 1.2;
-		cutScene.text_scale[1] = 1.2;
-		cutScene.text_scale[2] = 1.2;
+		cutScene.text_scale[0] = 1.2f;
+		cutScene.text_scale[1] = 1.2f;
+		cutScene.text_scale[2] = 1.2f;
 		registry.renderRequests.insert(
 			entity,
 			{ TEXTURE_ASSET_ID::CUTSCENE_1_2,
@@ -1196,13 +1196,13 @@ Entity createCutScene(RenderSystem* renderer, vec2 pos, vec2 bounds, int stage)
 		cutScene.text_position[1].y = window_height_px - 280;
 		cutScene.text_position[3].x = 1250;
 		cutScene.text_position[3].y = window_height_px - 50;
-		cutScene.text_scale[0] = 1.2;
-		cutScene.text_scale[1] = 1.2;
+		cutScene.text_scale[0] = 1.2f;
+		cutScene.text_scale[1] = 1.2f;
 		cutScene.text_color[0] = vec3(0.16f, 0.302f, 0.322f);
 		cutScene.text_color[1] = vec3(0.16f, 0.302f, 0.322f);
 		cutScene.text_color[3] = vec3(0.6f, 0.247f, 0.435f);
-		cutScene.text_scale[0] = 1.2;
-		cutScene.text_scale[1] = 1.2;
+		cutScene.text_scale[0] = 1.2f;
+		cutScene.text_scale[1] = 1.2f;
 		registry.renderRequests.insert(
 			entity,
 			{ TEXTURE_ASSET_ID::CUTSCENE_1_3,
@@ -1220,7 +1220,7 @@ Entity createCutScene(RenderSystem* renderer, vec2 pos, vec2 bounds, int stage)
 		cutScene.text_position[3].y = window_height_px - 50;
 		cutScene.text_color[0] = vec3(0.16f, 0.302f, 0.322f);
 		cutScene.text_color[3] = vec3(0.6f, 0.247f, 0.435f);
-		cutScene.text_scale[0] = 1.15;
+		cutScene.text_scale[0] = 1.15f;
 		registry.renderRequests.insert(
 			entity,
 			{ TEXTURE_ASSET_ID::CUTSCENE_1_4,
@@ -1265,7 +1265,7 @@ Entity createCutScene(RenderSystem* renderer, vec2 pos, vec2 bounds, int stage)
 	else if (stage == 10) {
 		// 3.1
 		cutScene.text[0] = "Press 'R' to restart!";
-		cutScene.scale = 1.4;
+		cutScene.scale = 1.4f;
 		cutScene.text_position[0].x = 1000;
 		cutScene.text_position[0].y = window_height_px - 120;
 		registry.renderRequests.insert(

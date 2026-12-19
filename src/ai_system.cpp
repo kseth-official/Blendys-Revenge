@@ -111,7 +111,7 @@ void AISystem::shoot(Entity shooterEntity, const vec2& playerPosition, float ela
 
 
 
-void shootGrapeBullets(RenderSystem* renderer, vec2 pos, vec2 velocity, float up_angle, float angle_diff) {
+void shootGrapeBullets(RenderSystem* renderer, vec2 pos, vec2 /*velocity*/, float up_angle, float angle_diff) {
 	const int num_bullets = 12;
 	const float angle_increment = 2 * M_PI / num_bullets;
 	for (int i = 0; i < num_bullets; ++i) {
@@ -122,9 +122,9 @@ void shootGrapeBullets(RenderSystem* renderer, vec2 pos, vec2 velocity, float up
 			angle_diff -= 2 * M_PI;
 		}
 		float angle = i * angle_increment;
-		vec2 velocity = { cos(angle) * GRAPE_BULLET_SPEED, sin(angle) * GRAPE_BULLET_SPEED };
+		vec2 bullet_velocity = { cos(angle) * GRAPE_BULLET_SPEED, sin(angle) * GRAPE_BULLET_SPEED };
 		float final_angle = up_angle + angle_diff + angle;
-		create_enemy_bullet(renderer, pos, velocity, final_angle, 20, { 1,0,1 });
+		create_enemy_bullet(renderer, pos, bullet_velocity, final_angle, 20, { 1,0,1 });
 	}
 }
 
@@ -159,7 +159,7 @@ void AISystem::boss_shoot(Boss& boss, Motion& motion, const vec2& player_pos, fl
 	}
 	case BulletState::GRAPE: {
 		if (boss.time_since_last_shot_ms >= boss.shoot_interval_ms) {
-			angle_diff = -3.02989;
+			angle_diff = -3.02989f;
 			shootGrapeBullets(renderer, motion.position, bullet_direction, up_angle, angle_diff);
 			boss.time_since_last_shot_ms = 0;
 		}
@@ -229,7 +229,7 @@ void AISystem::updateBoss(Entity bossEntity, vec2 chase_direction,
 		}
 		else if (distanceToPlayer < 400.f) {
 			vec2 awayDirection = -chase_direction;
-			float angleOffset = angleDistr(gen);
+			float angleOffset = static_cast<float>(angleDistr(gen));
 			vec2 newDirection;
 			newDirection.x = awayDirection.x * cos(angleOffset) - awayDirection.y * sin(angleOffset);
 			newDirection.y = awayDirection.x * sin(angleOffset) + awayDirection.y * cos(angleOffset);
@@ -279,8 +279,8 @@ void AISystem::updateBoss(Entity bossEntity, vec2 chase_direction,
 }
 
 
-void AISystem::updateCleaner(Entity cleanerEntity, vec2 chase_direction,
-	Minion& enemy, Motion& motion, float elapsed_ms) {
+void AISystem::updateCleaner(Entity /*cleanerEntity*/, vec2 /*chase_direction*/,
+	Minion& enemy, Motion& motion, float /*elapsed_ms*/) {
 	Entity closestPowerUp = findClosestPowerUp(motion.position);
 
 	if (!registry.players.has(closestPowerUp)) {
@@ -298,9 +298,8 @@ void AISystem::updateCleaner(Entity cleanerEntity, vec2 chase_direction,
 }
 
 void AISystem::updateTank(Entity tankEntity, vec2 chase_direction,
-	Minion& enemy, Motion& motion, float elapsed_ms, vec2 player_pos) {
+	Minion& enemy, Motion& motion, float /*elapsed_ms*/, vec2 player_pos) {
 	auto& tank = registry.tanks.get(tankEntity);
-	float distanceToPlayer = calculateDistance(motion.position, player_pos);
 
 	switch (tank.state) {
 	case TankState::DEFAULT: {
@@ -427,8 +426,8 @@ void AISystem::updateCharger(Entity chargerEntity, vec2 chase_direction,
 		motion.velocity = { 0, 0 };
 
 		charger.aim_timer -= elapsed_ms;
-		float color_r = ((50 - charger.aim_timer) / 50) + 0.5;
-		vec3 color = { color_r,0.2,0.2 };
+		float color_r = ((50.f - charger.aim_timer) / 50.f) + 0.5f;
+		vec3 color = { color_r, 0.2f, 0.2f };
 		registry.colors.remove(chargerEntity);
 		registry.colors.insert(chargerEntity, color);
 		if (charger.aim_timer <= 0) {
@@ -450,8 +449,8 @@ void AISystem::updateCharger(Entity chargerEntity, vec2 chase_direction,
 	{
 		motion.velocity = chase_direction * enemy.speed * ((80 - charger.rest_timer) / 80);
 
-		float color_r = (charger.rest_timer / 160) + 0.5;
-		vec3 color = { color_r,0.2,0.2 };
+		float color_r = (charger.rest_timer / 160.f) + 0.5f;
+		vec3 color = { color_r, 0.2f, 0.2f };
 		registry.colors.remove(chargerEntity);
 		registry.colors.insert(chargerEntity, color);
 		charger.rest_timer -= elapsed_ms;

@@ -350,7 +350,7 @@ RenderSystem::~RenderSystem()
 		registry.remove_all_components_of(registry.particleEmitters.entities.back());
 }
 
-void RenderSystem::debug_fps(const mat3& projection)
+void RenderSystem::debug_fps(const mat3& /*projection*/)
 {
 	if (debugging.show_game_fps)
 	{

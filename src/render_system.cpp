@@ -268,9 +268,9 @@ bool RenderSystem::fontInit_internal(const std::string& font_filename, unsigned 
 			glm::ivec2(face->glyph->bitmap.width, face->glyph->bitmap.rows),
 			glm::ivec2(face->glyph->bitmap_left, face->glyph->bitmap_top),
 			static_cast<unsigned int>(face->glyph->advance.x),
-			c
+			static_cast<char>(c)
 		};
-		m_ftCharacters.insert(std::pair<char, Character>(c, character));
+		m_ftCharacters.insert(std::pair<char, Character>(static_cast<char>(c), character));
 	}
 	glBindTexture(GL_TEXTURE_2D, 0);
 
@@ -499,7 +499,8 @@ void RenderSystem::configure_base_uniforms(Entity entity, const mat3& projection
 
 	// Configuring lightPosition 
 	GLint lightPosition_uloc = glGetUniformLocation(program, "lightPosition");
-	glUniform3fv(lightPosition_uloc, 1, (float*)& vec3(motion.position, directional_light_component.z_depth));
+	const vec3 light_position(motion.position, directional_light_component.z_depth);
+	glUniform3fv(lightPosition_uloc, 1, &light_position[0]);
 	gl_has_errors();
 
 	// Configuring lightColor
@@ -695,7 +696,7 @@ void RenderSystem::draw()
 	// Clearing backbuffer
 	glViewport(0, 0, w, h);
 	glDepthRange(0.00001, 10);
-	glClearColor(0.66, 0.73, 0.76 , 1.0);
+	glClearColor(0.66f, 0.73f, 0.76f, 1.0f);
 	glClearDepth(10.f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	glEnable(GL_BLEND);
