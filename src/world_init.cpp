@@ -1,5 +1,6 @@
 #include "world_init.hpp"
 #include "tiny_ecs_registry.hpp"
+#include <cmath>
 #include <iostream>
 #include <random>
 
@@ -26,33 +27,27 @@ Entity createLine(vec2 position, vec2 scale)
 	return entity;
 }
 
-Entity create_particle_emitter(const vec2& position, const vec2& scale, const float& particle_lifetime, const float& centre_offset, const vec3& start_color, const vec3& end_color, const float& outward_velocity_magnitude, const float& particle_size)
+Entity create_particle_emitter(const vec2& position, float particle_lifetime, float centre_offset, const vec3& start_color, const vec3& end_color, float outward_velocity_magnitude, float particle_size)
 {
 	Entity entity = Entity();
 
-	// Store a reference to the potentially re-used mesh object (the value is stored in the resource cache)
-	registry.renderRequests.insert(
-		entity,
-		{ TEXTURE_ASSET_ID::TEXTURE_COUNT,
-			TEXTURE_ASSET_ID::TEXTURE_COUNT,
-			EFFECT_ASSET_ID::PARTICLES,
-			GEOMETRY_BUFFER_ID::SCREEN_TRIANGLE });
-
-	// Create motion
-	Motion& motion = registry.motions.emplace(entity);
-	motion.angle = 0.f;
-	motion.velocity = { 0, 0 };
-	motion.position = position;
-	motion.scale = scale;
+	if (!std::isfinite(particle_lifetime) || particle_lifetime <= 0.f ||
+		!std::isfinite(particle_size) || particle_size <= 0.f)
+	{
+		return entity;
+	}
 
 	ParticleEmitter& particle_emitter = registry.particleEmitters.emplace(entity);
 	particle_emitter.emitter_instance.init(position, particle_lifetime, centre_offset, outward_velocity_magnitude);
+	if (!particle_emitter.emitter_instance.is_alive())
+	{
+		registry.particleEmitters.remove(entity);
+		return entity;
+	}
+
 	particle_emitter.particle_start_color = start_color;
 	particle_emitter.particle_end_color = end_color;
 	particle_emitter.particle_size = particle_size;
-
-	EmitterTimer& emitter_timer = registry.emitterTimers.emplace(entity);
-	emitter_timer.counter_ms = particle_lifetime;
 
 	return entity;
 }

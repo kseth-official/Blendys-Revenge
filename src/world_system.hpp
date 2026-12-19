@@ -112,7 +112,7 @@ private:
 	Entity shield_1;
 	Entity shield_2;
 	Entity shield_3;
-	bool cutscene_active;
+	bool cutscene_active = false;
 	Entity current_cutscene;
 
 	// music references
@@ -163,6 +163,7 @@ private:
 	vec2 getCurrentMousePosition();
 	void update_bullets(float elapsed_ms_since_last_update);
 	void update_powerups(float elapsed_ms_since_last_update);
+	void update_particles(float elapsed_ms_since_last_update);
 	void update_health_bar();
 	void update_game_music();
 	void shootGrapeBullets(RenderSystem* renderer, vec2 pos, vec2 velocity, float up_angle, float angle_diff);

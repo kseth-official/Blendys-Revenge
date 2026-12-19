@@ -782,6 +782,27 @@ void WorldSystem::update_bullets(float elapsed_ms_since_last_update) {
 	return;
 }
 
+void WorldSystem::update_particles(float elapsed_ms_since_last_update)
+{
+	auto& particle_emitters = registry.particleEmitters;
+	std::vector<Entity> expired_emitters;
+
+	for (size_t i = 0; i < particle_emitters.size(); ++i)
+	{
+		Emitter& emitter = particle_emitters.components[i].emitter_instance;
+		emitter.update(elapsed_ms_since_last_update);
+		if (emitter.is_expired())
+		{
+			expired_emitters.push_back(particle_emitters.entities[i]);
+		}
+	}
+
+	for (Entity entity : expired_emitters)
+	{
+		registry.remove_all_components_of(entity);
+	}
+}
+
 bool WorldSystem::step(float elapsed_ms_since_last_update) {
 	if (registry.is_winning)
 	{
@@ -821,8 +842,7 @@ bool WorldSystem::step(float elapsed_ms_since_last_update) {
 	// BLENDY ANIMATION
 	update_blendy_animation(elapsed_ms_since_last_update);
 
-
-
+	update_particles(elapsed_ms_since_last_update);
 
 	// Processing the blendy state
 	assert(registry.screenStates.components.size() <= 1);
@@ -849,23 +869,6 @@ bool WorldSystem::step(float elapsed_ms_since_last_update) {
 			return true;
 		}
 	}
-
-	float min_particle_lifetime_ms = 3000.f;
-	for (Entity entity : registry.emitterTimers.entities) {
-		// progress timer
-		EmitterTimer& counter = registry.emitterTimers.get(entity);
-		counter.counter_ms -= elapsed_ms_since_last_update;
-
-		if (counter.counter_ms < min_particle_lifetime_ms) {
-			min_particle_lifetime_ms = counter.counter_ms;
-		}
-
-		// deletes an emitter once its timer has expired
-		if (counter.counter_ms < 0) {
-			registry.remove_all_components_of(entity);
-		}
-	}
-
 
 	// reduce window brightness if any of the present chickens is dying
 	screen.darken_screen_factor = 1 - min_counter_ms / 3000;
@@ -921,6 +924,9 @@ void WorldSystem::restart_game() {
 	while (registry.motions.entities.size() > 0)
 	    registry.remove_all_components_of(registry.motions.entities.back());
 
+	while (registry.particleEmitters.entities.size() > 0)
+		registry.remove_all_components_of(registry.particleEmitters.entities.back());
+
 	// Debugging for memory/component leaks
 	registry.list_all_components();
 
@@ -938,9 +944,9 @@ void WorldSystem::restart_game() {
 
 	registry.boss_spawned = false;
 
-	test_particle_emitter = create_particle_emitter(CENTER_OF_SCREEN, BACKGROUND_BOUNDS, 2000.f, 30.f, RED, WHITE, 0.05f, 5);
-	//test_particle_emitter_2 = create_particle_emitter(CENTER_OF_SCREEN, BACKGROUND_BOUNDS, 2000.f, 50.f, MAGENTA, RED, 0.25f, 10);
-	cutscene_active == true;
+	test_particle_emitter = create_particle_emitter(CENTER_OF_SCREEN, 2000.f, 30.f, RED, WHITE, 0.05f, 5.f);
+	//test_particle_emitter_2 = create_particle_emitter(CENTER_OF_SCREEN, 2000.f, 50.f, MAGENTA, RED, 0.25f, 10.f);
+	cutscene_active = true;
 	cursor = create_cursor(renderer, { window_width_px / 2,window_height_px / 2 });
 	handle_cutScenes();
 }
