@@ -44,6 +44,12 @@ const vec3 MAGENTA = { 0.78f, 0.39f, 0.62f };
 const vec3 RED = { 1.f, 0.f, 0.f };
 const vec3 WHITE = vec3{ 1.f,1.f,1.f };
 
+// BULLET COLLISION PARTICLE EXPLOSION
+const float BULLET_EXPLOSION_LIFETIME_MS = 450.f;
+const float BULLET_EXPLOSION_CENTRE_OFFSET = 14.f;
+const float BULLET_EXPLOSION_VELOCITY = 0.18f;
+const float BULLET_EXPLOSION_PARTICLE_SIZE = 6.f;
+
 
 // DEFAULT START POSITIONS
 const vec2 TOP_LEFT_OF_SCREEN = { 0.f,0.f };
@@ -1024,6 +1030,18 @@ void WorldSystem::hit_player(const int& damage) {
 	}
 }
 
+vec3 WorldSystem::get_bullet_explosion_color(Entity bullet_entity) const
+{
+	vec3 base_color = vec3(1.f);
+	if (renderer != nullptr && registry.renderRequests.has(bullet_entity))
+	{
+		base_color = renderer->getTextureColor(registry.renderRequests.get(bullet_entity).used_texture);
+	}
+
+	const vec3 tint = registry.colors.has(bullet_entity) ? registry.colors.get(bullet_entity) : vec3(1.f);
+	return glm::clamp(base_color * tint, vec3(0.f), vec3(1.f));
+}
+
 void WorldSystem::hit_enemy(const Entity& target, const int& damage) {
 	Minion& minion = registry.minions.get(target);
 	//minion.health -= std::max((damage-minion.armor),1.f);
@@ -1188,11 +1206,24 @@ void WorldSystem::handle_collisions() {
 				
 			}
 		}
-			else if (registry.bullets.has(entity)) {
-			
+		else if (registry.bullets.has(entity)) {
 			auto& bullet = registry.bullets.get(entity);
 			if (registry.minions.has(entity_other) && bullet.friendly) {
-				int damage = registry.bullets.get(entity).damage;
+				const int damage = bullet.damage;
+				if (registry.motions.has(entity)) {
+					const vec2 impact_position = registry.motions.get(entity).position;
+					const vec3 start_color = get_bullet_explosion_color(entity);
+					const vec3 end_color = glm::mix(start_color, WHITE, 0.35f);
+					create_particle_emitter(
+						impact_position,
+						BULLET_EXPLOSION_LIFETIME_MS,
+						BULLET_EXPLOSION_CENTRE_OFFSET,
+						start_color,
+						end_color,
+						BULLET_EXPLOSION_VELOCITY,
+						BULLET_EXPLOSION_PARTICLE_SIZE
+					);
+				}
 				hit_enemy(entity_other, damage);
 				registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity));
 				registry.remove_all_components_of(entity);

@@ -1,6 +1,7 @@
 // internal
 #include "render_system.hpp"
 
+#include <algorithm>
 #include <array>
 #include <fstream>
 
@@ -71,6 +72,49 @@ bool RenderSystem::init(GLFWwindow* window_arg)
 	return true;
 }
 
+static vec3 compute_average_opaque_color(const stbi_uc* data, int width, int height)
+{
+	if (!data || width <= 0 || height <= 0)
+	{
+		return vec3(1.f);
+	}
+
+	const int step_x = std::max(1, width / 128);
+	const int step_y = std::max(1, height / 128);
+
+	double r_sum = 0.0;
+	double g_sum = 0.0;
+	double b_sum = 0.0;
+	size_t opaque_count = 0;
+
+	for (int y = 0; y < height; y += step_y)
+	{
+		for (int x = 0; x < width; x += step_x)
+		{
+			const size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4;
+			if (data[idx + 3] > 128)
+			{
+				r_sum += data[idx + 0];
+				g_sum += data[idx + 1];
+				b_sum += data[idx + 2];
+				++opaque_count;
+			}
+		}
+	}
+
+	if (opaque_count == 0)
+	{
+		return vec3(1.f);
+	}
+
+	const double denom = static_cast<double>(opaque_count) * 255.0;
+	return vec3(
+		static_cast<float>(r_sum / denom),
+		static_cast<float>(g_sum / denom),
+		static_cast<float>(b_sum / denom)
+	);
+}
+
 void RenderSystem::initializeGlTextures()
 {
     glGenTextures((GLsizei)texture_gl_handles.size(), texture_gl_handles.data());
@@ -89,6 +133,7 @@ void RenderSystem::initializeGlTextures()
 			fprintf(stderr, "%s", message.c_str());
 			assert(false);
 		}
+		texture_average_colors[i] = compute_average_opaque_color(data, dimensions.x, dimensions.y);
 		glBindTexture(GL_TEXTURE_2D, texture_gl_handles[i]);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, dimensions.x, dimensions.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);

@@ -146,6 +146,7 @@ private:
 
 	void hit_player(const int& damage);
 	void hit_enemy(const Entity& target, const int& damage);
+	vec3 get_bullet_explosion_color(Entity bullet_entity) const;
 
 	// Private Helpers For Initialization
 	void update_blendy_animation(float elapsed_ms_since_last_update);

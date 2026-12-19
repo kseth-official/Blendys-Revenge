@@ -36,6 +36,7 @@ class RenderSystem {
 	 */
 	std::array<GLuint, texture_count> texture_gl_handles;
 	std::array<ivec2, texture_count> texture_dimensions;
+	std::array<vec3, texture_count> texture_average_colors;
 	// Make sure these paths remain in sync with the associated enumerators.
 	// Associated id with .obj path
 	const std::vector < std::pair<GEOMETRY_BUFFER_ID, std::string>> mesh_paths =
@@ -427,6 +428,16 @@ public:
 	void initializeGlMeshes();
 
 	Mesh& getMesh(GEOMETRY_BUFFER_ID id) { return meshes[(int)id]; }
+
+	vec3 getTextureColor(TEXTURE_ASSET_ID id) const
+	{
+		const size_t idx = static_cast<size_t>(id);
+		if (idx >= texture_average_colors.size())
+		{
+			return vec3(1.f);
+		}
+		return texture_average_colors[idx];
+	}
 
 	void initializeGlGeometryBuffers();
 
