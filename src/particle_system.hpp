@@ -1,56 +1,41 @@
 #pragma once
 
 #include <random>
+#include <vector>
 #include "common.hpp"
 
 class Emitter
 {
 public:
-	Emitter();
-	~Emitter();
+	static constexpr size_t MAX_PARTICLES_PER_EMITTER = 100;
 
-	void update(const float& dt);
-	void draw();
-	void seed_random_number_generator();
-	float get_base_lifetime() const;
-	
+	Emitter() = default;
+
 	void init(
 		const vec2& emitter_position,
-		const float& base_lifetime,
-		const float& centre_offset,
-		const float& outward_velocity_magnitude
+		float base_lifetime,
+		float centre_offset,
+		float outward_velocity_magnitude
 	);
+
+	void update(float dt);
+
+	bool is_alive() const;
+	bool is_expired() const;
+	float get_base_lifetime() const;
+	float get_remaining_lifetime() const;
+	float get_lifetime_progress() const;
+	const std::vector<vec2>& get_positions() const;
 
 private:
-	struct Particle
-	{
-		vec3 position;
-		float angle;
-		float lifetime;
-		float velocity_magnitude;
-		vec3 start_color;
-		vec3 end_color;
-	};
+	std::vector<vec2> positions;
+	std::vector<vec2> velocities;
 
-	std::vector<Particle> particles;
-	std::vector<float> positions;
+	float initial_lifetime = 0.f;
+	float remaining_lifetime = 0.f;
 
-	GLuint vertexBuffer;
-	GLuint positionBuffer;
+	std::mt19937 rng;
+	std::uniform_real_distribution<float> uniform_dist{ 0.f, 1.f };
 
-	float initial_lifetime;
-
-	std::default_random_engine rng;
-	std::uniform_real_distribution<float> uniform_dist; // number between 0..1
-
-	// Helper Functions
-	void create_square_vertices(std::vector<float>& out_vertices);
-	void set_particle_attributes(
-		unsigned i,
-		const vec2& emitter_position,
-		const float& base_lifetime,
-		const float centre_offset,
-		const float& velocity_magnitude,
-		const vec3& end_color, const vec3& start_color
-	);
+	void seed_random_number_generator();
 };

@@ -1,188 +1,128 @@
 #include "particle_system.hpp"
 
-constexpr int NUMBER_OF_PARTICLES_PER_INSTANCE = 100;
-constexpr int NUMBER_OF_VERTICES_IN_SQUARE = 4;
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+
 constexpr float THREE_SIXTY_DEGREES = 360.f;
-
-// DEFAULT VALUES
-const vec2& DEFAULT_EMITTER_POSITION = vec2{ window_width_px / 2, window_height_px / 2 };
-const float& DEFAULT_BASE_LIFETIME = (float)10.f;
-const float DEFAULT_CENTRE_OFFSET = 30.f;
-const float& DEFAULT_VELOCITY_MAGNITUDE = 0.05f;
-const vec3& DEFAULT_START_COLOR = vec3{ 1.0,0.0,0.0 };
-const vec3& DEFAULT_END_COLOR = vec3{ 1.0,1.0,1.0 };
-
-Emitter::Emitter()
-{
-
-}
-
-Emitter::~Emitter()
-{
-	glDeleteBuffers(1, &this->vertexBuffer);
-	glDeleteBuffers(1, &this->positionBuffer);
-
-	gl_has_errors();
-}
-
-void Emitter::update(const float& dt)
-{
-	for (uint i = 0; i < this->particles.size(); ++i)
-	{
-		// subtract from the particles lifetime
-		this->particles[i].lifetime -= dt;
-
-		auto& current_angle = this->particles[i].angle;
-		float velocity_magnitude = this->particles[i].velocity_magnitude; // The magnitude of the velocity vector of the particles
-		float x_velocity = velocity_magnitude * cos(glm::radians(current_angle));
-		float y_velocity = velocity_magnitude * sin(glm::radians(current_angle));
-
-		// move the particle outwards depending on the delta time
-		this->particles[i].position += dt * vec3(x_velocity, y_velocity, 0.0f);
-
-		// update the position buffer
-		this->positions[i * 4 + 0] = this->particles[i].position[0];
-		this->positions[i * 4 + 1] = this->particles[i].position[1];
-		this->positions[i * 4 + 2] = this->particles[i].position[2];
-		this->positions[i * 4 + 3] = this->particles[i].lifetime;
-	}
-}
-
-void Emitter::draw()
-{
-	glEnableVertexAttribArray(0);
-	glEnableVertexAttribArray(4);
-
-	gl_has_errors();
-
-	// update the position buffer
-	glBindBuffer(GL_ARRAY_BUFFER, this->positionBuffer);
-
-	gl_has_errors();
-	glBufferSubData(GL_ARRAY_BUFFER, 0, this->particles.size() * 4 * sizeof(float), this->positions.data()); // throws INVALID_VALUE
-
-	gl_has_errors();
-
-	// vertex buffer
-	glBindBuffer(GL_ARRAY_BUFFER, this->vertexBuffer);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
-
-	gl_has_errors();
-
-	// position buffer
-	glBindBuffer(GL_ARRAY_BUFFER, this->positionBuffer);
-	glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, 0, nullptr);
-	glVertexAttribDivisor(4, 1);
-
-	gl_has_errors();
-
-	// draw triangles
-	glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, this->particles.size());
-
-	gl_has_errors();
-
-	glDisableVertexAttribArray(0);
-	glDisableVertexAttribArray(4);
-
-	gl_has_errors();
-}
 
 void Emitter::seed_random_number_generator()
 {
-	auto time_since_beginning = glfwGetTime();
-	auto new_seed = time_since_beginning * 10000000;
-	rng.seed(new_seed);
-}
+	static uint64_t emitter_counter = 0;
+	const auto now_ticks = static_cast<uint64_t>(
+		std::chrono::high_resolution_clock::now().time_since_epoch().count()
+	);
+	std::random_device rd;
+	const uint64_t entropy =
+		(static_cast<uint64_t>(rd()) << 32) ^
+		static_cast<uint64_t>(rd()) ^
+		now_ticks ^
+		(++emitter_counter * 0x9E3779B97F4A7C15ULL);
 
-float Emitter::get_base_lifetime() const
-{
-	return this->initial_lifetime;
-}
-
-void Emitter::set_particle_attributes(
-	unsigned int i,
-	const vec2& emitter_position = DEFAULT_EMITTER_POSITION,
-	const float& base_lifetime = DEFAULT_BASE_LIFETIME,
-	const float centre_offset = DEFAULT_CENTRE_OFFSET,
-	const float& velocity_magnitude = DEFAULT_VELOCITY_MAGNITUDE,
-	const vec3& start_color = DEFAULT_START_COLOR,
-	const vec3& end_color = DEFAULT_END_COLOR
-	)
-{
-	seed_random_number_generator();
-
-	const float lifetime = base_lifetime;
-	const float random_angle = uniform_dist(rng) * THREE_SIXTY_DEGREES;
-	const float random_position_x = emitter_position.x + (uniform_dist(rng) - 0.5f) * centre_offset; 
-	const float random_position_y = emitter_position.y + (uniform_dist(rng) - 0.5f) * centre_offset;
-
-	this->particles[i].position = vec3(random_position_x, random_position_y, 1.0);
-	this->particles[i].lifetime = lifetime;
-	this->particles[i].angle = random_angle;
-	this->particles[i].start_color = start_color;
-	this->particles[i].end_color = end_color;
-	this->particles[i].velocity_magnitude = velocity_magnitude;
-}
-
-void Emitter::create_square_vertices(std::vector<float>& out_vertices)
-{
-	// Bottom Left
-	out_vertices.push_back(0.0f);
-	out_vertices.push_back(0.0f);
-	out_vertices.push_back(0.0f);
-
-	// Bottom Right
-	out_vertices.push_back(1.0f);
-	out_vertices.push_back(0.0f);
-	out_vertices.push_back(0.0f);
-
-	// Top Left
-	out_vertices.push_back(0.0f);
-	out_vertices.push_back(1.0f);
-	out_vertices.push_back(0.0f);
-
-	// Top Right
-	out_vertices.push_back(1.0f);
-	out_vertices.push_back(1.0f);
-	out_vertices.push_back(0.0f);
+	std::seed_seq seq{
+		static_cast<uint32_t>(entropy & 0xFFFFFFFFULL),
+		static_cast<uint32_t>((entropy >> 32) & 0xFFFFFFFFULL)
+	};
+	rng.seed(seq);
 }
 
 void Emitter::init(
 	const vec2& emitter_position,
-	const float& base_lifetime,
-	const float& centre_offset,
-	const float& outward_velocity_magnitude
-)
+	float base_lifetime,
+	float centre_offset,
+	float outward_velocity_magnitude)
 {
-	this->initial_lifetime = base_lifetime;
+	positions.clear();
+	velocities.clear();
+	initial_lifetime = 0.f;
+	remaining_lifetime = 0.f;
 
-	// create number_of_particles particles
-	this->particles.resize(NUMBER_OF_PARTICLES_PER_INSTANCE);
-	for (uint i = 0; i < this->particles.size(); ++i)
+	if (!std::isfinite(base_lifetime) || base_lifetime <= 0.f ||
+		!std::isfinite(emitter_position.x) || !std::isfinite(emitter_position.y) ||
+		!std::isfinite(centre_offset) || !std::isfinite(outward_velocity_magnitude))
 	{
-		set_particle_attributes(i, emitter_position, base_lifetime, centre_offset, outward_velocity_magnitude);
+		return;
 	}
 
-	// create a vertex and position buffer
-	glGenBuffers(1, &this->vertexBuffer);
-	glGenBuffers(1, &this->positionBuffer);
+	seed_random_number_generator();
 
-	gl_has_errors();
+	initial_lifetime = base_lifetime;
+	remaining_lifetime = base_lifetime;
 
-	std::vector<float> out_vertices;
-	create_square_vertices(out_vertices);
+	positions.resize(MAX_PARTICLES_PER_EMITTER);
+	velocities.resize(MAX_PARTICLES_PER_EMITTER);
 
-	glBindBuffer(GL_ARRAY_BUFFER, this->vertexBuffer);
-	glBufferData(GL_ARRAY_BUFFER, out_vertices.size() * sizeof(float), out_vertices.data(), GL_STATIC_DRAW);
+	for (size_t i = 0; i < MAX_PARTICLES_PER_EMITTER; ++i)
+	{
+		const float random_angle_deg = uniform_dist(rng) * THREE_SIXTY_DEGREES;
+		const float random_angle_rad = glm::radians(random_angle_deg);
+		const float random_position_x = emitter_position.x + (uniform_dist(rng) - 0.5f) * centre_offset;
+		const float random_position_y = emitter_position.y + (uniform_dist(rng) - 0.5f) * centre_offset;
 
-	gl_has_errors();
+		positions[i] = vec2(random_position_x, random_position_y);
+		velocities[i] = vec2(
+			outward_velocity_magnitude * std::cos(random_angle_rad),
+			outward_velocity_magnitude * std::sin(random_angle_rad)
+		);
+	}
+}
 
-	// 4 * to represent 4 positions for each vertex of a square
-	positions.resize(NUMBER_OF_PARTICLES_PER_INSTANCE * NUMBER_OF_VERTICES_IN_SQUARE);
+void Emitter::update(float dt)
+{
+	if (!is_alive() || !std::isfinite(dt) || dt <= 0.f)
+	{
+		return;
+	}
 
-	// fill the position buffer
-	glBindBuffer(GL_ARRAY_BUFFER, this->positionBuffer);
-	glBufferData(GL_ARRAY_BUFFER, this->particles.size() * 4 * sizeof(float), positions.data(), GL_DYNAMIC_DRAW);
+	remaining_lifetime -= dt;
 
-	gl_has_errors();
+	for (size_t i = 0; i < positions.size(); ++i)
+	{
+		positions[i] += dt * velocities[i];
+	}
+}
+
+bool Emitter::is_alive() const
+{
+	return std::isfinite(initial_lifetime) &&
+		initial_lifetime > 0.f &&
+		std::isfinite(remaining_lifetime) &&
+		remaining_lifetime > 0.f &&
+		!positions.empty();
+}
+
+bool Emitter::is_expired() const
+{
+	return !is_alive();
+}
+
+float Emitter::get_base_lifetime() const
+{
+	return initial_lifetime;
+}
+
+float Emitter::get_remaining_lifetime() const
+{
+	return remaining_lifetime;
+}
+
+float Emitter::get_lifetime_progress() const
+{
+	if (!std::isfinite(initial_lifetime) || initial_lifetime <= 0.f)
+	{
+		return 1.f;
+	}
+
+	const float progress = (initial_lifetime - remaining_lifetime) / initial_lifetime;
+	if (!std::isfinite(progress))
+	{
+		return 1.f;
+	}
+
+	return glm::clamp(progress, 0.f, 1.f);
+}
+
+const std::vector<vec2>& Emitter::get_positions() const
+{
+	return positions;
 }

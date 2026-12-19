@@ -36,6 +36,7 @@ class RenderSystem {
 	 */
 	std::array<GLuint, texture_count> texture_gl_handles;
 	std::array<ivec2, texture_count> texture_dimensions;
+	std::array<vec3, texture_count> texture_average_colors;
 	// Make sure these paths remain in sync with the associated enumerators.
 	// Associated id with .obj path
 	const std::vector < std::pair<GEOMETRY_BUFFER_ID, std::string>> mesh_paths =
@@ -406,10 +407,12 @@ class RenderSystem {
 
 
 	// Dummy VAO
-	GLuint dummy_vao;
+	GLuint dummy_vao = 0;
 
 	// Particle System
-	Emitter emitter;
+	GLuint particle_vao = 0;
+	GLuint particle_quad_vbo = 0;
+	GLuint particle_instance_vbo = 0;
 
 public:
 	// Initialize the window
@@ -426,9 +429,19 @@ public:
 
 	Mesh& getMesh(GEOMETRY_BUFFER_ID id) { return meshes[(int)id]; }
 
+	vec3 getTextureColor(TEXTURE_ASSET_ID id) const
+	{
+		const size_t idx = static_cast<size_t>(id);
+		if (idx >= texture_average_colors.size())
+		{
+			return vec3(1.f);
+		}
+		return texture_average_colors[idx];
+	}
+
 	void initializeGlGeometryBuffers();
 
-	//void initializeParticleSystem();
+	void initializeParticleSystem();
 
 	// Initialize the screen texture used as intermediate render target
 	// The draw loop first renders to this texture, then it is used for the wind
@@ -453,11 +466,10 @@ public:
 	bool fontInit_internal(const std::string& font_filename, unsigned font_default_size);
 	void renderText(const std::string& text, float x, float y, float scale, const glm::vec3& color, const glm::mat4& trans);
 
-	// Particle System
-	void particles_step(const float& elapsed_ms);
 private:
 	// Internal drawing functions for each entity type
 	void drawTexturedMesh(Entity entity, const mat3& projection);
+	void drawParticles(const mat3& projection);
 	void drawToScreen();
 
 
@@ -470,7 +482,6 @@ private:
 	void handle_giant_uniform(const Entity entity, const GLuint program);
 	                             
 	void handle_health_bar_rendering(const RenderRequest& render_request, GLuint program);
-	void handle_particle_rendering(const RenderRequest& render_request, const GLuint& program, const mat3& projection, const Transform& transform);
 
 
 	// Debugging FPS

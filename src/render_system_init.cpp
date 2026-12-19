@@ -1,6 +1,7 @@
 // internal
 #include "render_system.hpp"
 
+#include <algorithm>
 #include <array>
 #include <fstream>
 
@@ -65,10 +66,53 @@ bool RenderSystem::init(GLFWwindow* window_arg)
     initializeGlTextures();
 	initializeGlEffects();
 	initializeGlGeometryBuffers();
-	//initializeParticleSystem();
+	initializeParticleSystem();
 	initializeFonts();
 
 	return true;
+}
+
+static vec3 compute_average_opaque_color(const stbi_uc* data, int width, int height)
+{
+	if (!data || width <= 0 || height <= 0)
+	{
+		return vec3(1.f);
+	}
+
+	const int step_x = std::max(1, width / 128);
+	const int step_y = std::max(1, height / 128);
+
+	double r_sum = 0.0;
+	double g_sum = 0.0;
+	double b_sum = 0.0;
+	size_t opaque_count = 0;
+
+	for (int y = 0; y < height; y += step_y)
+	{
+		for (int x = 0; x < width; x += step_x)
+		{
+			const size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4;
+			if (data[idx + 3] > 128)
+			{
+				r_sum += data[idx + 0];
+				g_sum += data[idx + 1];
+				b_sum += data[idx + 2];
+				++opaque_count;
+			}
+		}
+	}
+
+	if (opaque_count == 0)
+	{
+		return vec3(1.f);
+	}
+
+	const double denom = static_cast<double>(opaque_count) * 255.0;
+	return vec3(
+		static_cast<float>(r_sum / denom),
+		static_cast<float>(g_sum / denom),
+		static_cast<float>(b_sum / denom)
+	);
 }
 
 void RenderSystem::initializeGlTextures()
@@ -89,6 +133,7 @@ void RenderSystem::initializeGlTextures()
 			fprintf(stderr, "%s", message.c_str());
 			assert(false);
 		}
+		texture_average_colors[i] = compute_average_opaque_color(data, dimensions.x, dimensions.y);
 		glBindTexture(GL_TEXTURE_2D, texture_gl_handles[i]);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, dimensions.x, dimensions.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -238,10 +283,41 @@ void RenderSystem::initializeGlGeometryBuffers()
 	bindVBOandIBO(GEOMETRY_BUFFER_ID::SCREEN_TRIANGLE, screen_vertices, screen_indices);
 }
 
-//void RenderSystem::initializeParticleSystem()
-//{
-//	emitter.init();
-//}
+void RenderSystem::initializeParticleSystem()
+{
+	const std::array<vec2, 4> quad_vertices = {
+		vec2{ 0.0f, 0.0f }, // Bottom Left
+		vec2{ 1.0f, 0.0f }, // Bottom Right
+		vec2{ 0.0f, 1.0f }, // Top Left
+		vec2{ 1.0f, 1.0f }  // Top Right
+	};
+
+	glGenVertexArrays(1, &particle_vao);
+	glBindVertexArray(particle_vao);
+
+	glGenBuffers(1, &particle_quad_vbo);
+	glBindBuffer(GL_ARRAY_BUFFER, particle_quad_vbo);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(quad_vertices), quad_vertices.data(), GL_STATIC_DRAW);
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(vec2), (void*)0);
+	glVertexAttribDivisor(0, 0);
+
+	glGenBuffers(1, &particle_instance_vbo);
+	glBindBuffer(GL_ARRAY_BUFFER, particle_instance_vbo);
+	glBufferData(
+		GL_ARRAY_BUFFER,
+		Emitter::MAX_PARTICLES_PER_EMITTER * sizeof(vec2),
+		nullptr,
+		GL_DYNAMIC_DRAW
+	);
+	glEnableVertexAttribArray(1);
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(vec2), (void*)0);
+	glVertexAttribDivisor(1, 1);
+
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glBindVertexArray(dummy_vao);
+	gl_has_errors();
+}
 
 RenderSystem::~RenderSystem()
 {
@@ -249,6 +325,12 @@ RenderSystem::~RenderSystem()
 	// but it's polite to clean after yourself.
 	glDeleteBuffers((GLsizei)vertex_buffers.size(), vertex_buffers.data());
 	glDeleteBuffers((GLsizei)index_buffers.size(), index_buffers.data());
+	if (particle_quad_vbo != 0)
+		glDeleteBuffers(1, &particle_quad_vbo);
+	if (particle_instance_vbo != 0)
+		glDeleteBuffers(1, &particle_instance_vbo);
+	if (particle_vao != 0)
+		glDeleteVertexArrays(1, &particle_vao);
 	glDeleteTextures((GLsizei)texture_gl_handles.size(), texture_gl_handles.data());
 	glDeleteTextures(1, &off_screen_render_buffer_color);
 	glDeleteRenderbuffers(1, &off_screen_render_buffer_depth);
@@ -264,9 +346,11 @@ RenderSystem::~RenderSystem()
 	// remove all entities created by the render system
 	while (registry.renderRequests.entities.size() > 0)
 	    registry.remove_all_components_of(registry.renderRequests.entities.back());
+	while (registry.particleEmitters.entities.size() > 0)
+		registry.remove_all_components_of(registry.particleEmitters.entities.back());
 }
 
-void RenderSystem::debug_fps(const mat3& projection)
+void RenderSystem::debug_fps(const mat3& /*projection*/)
 {
 	if (debugging.show_game_fps)
 	{

@@ -350,12 +350,6 @@ struct DeathTimer
 	float counter_ms = 2000;
 };
 
-// A timer that will be associated to a particle emitter
-struct EmitterTimer
-{
-	float counter_ms = 2000;
-};
-
 // Single Vertex Buffer element for non-textured meshes (coloured.vs.glsl & chicken.vs.glsl)
 struct ColoredVertex
 {

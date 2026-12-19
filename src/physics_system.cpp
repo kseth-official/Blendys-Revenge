@@ -109,7 +109,6 @@ bool collides(const Entity& entity1, const Entity& entity2, Motion& motion1, Mot
 				vec2 direction = { center_dis.x / distance, center_dis.y / distance };
 
 				// Determine the separation speed. This could be a fixed value or based on the overlap
-				float overlap = sum_radii - distance;
 				float separationSpeed = overlap / 6;
 
 				// Adjust the velocities to separate the minions
@@ -433,9 +432,9 @@ void PhysicsSystem::step(float elapsed_ms)
 
 
 	// Vicky TODO M1: more blood loss, the screen will trun into black, until dead
-	float bloodLossPercentage;
-	bloodLossPercentage = std::max(0.0f, std::min(1.0f, bloodLossPercentage)) * 100.0f;
-	float alphaFactor = 1.0f - bloodLossPercentage / 100.0f;
+	//float bloodLossPercentage = 0.0f;
+	//bloodLossPercentage = std::max(0.0f, std::min(1.0f, bloodLossPercentage)) * 100.0f;
+	//float alphaFactor = 1.0f - bloodLossPercentage / 100.0f;
 	//render_Screen(alphaFactor);
 
 	// Check for collisions between all moving entities

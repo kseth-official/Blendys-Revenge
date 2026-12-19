@@ -1,12 +1,13 @@
 // internal
 #include "render_system.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <SDL.h>
 
 #include "tiny_ecs_registry.hpp"
 #include <glm/gtc/type_ptr.hpp>
-#include <iostream>
 
 
 void RenderSystem::handle_health_bar_rendering(const RenderRequest& render_request, GLuint program)
@@ -62,61 +63,70 @@ void RenderSystem::handle_health_bar_rendering(const RenderRequest& render_reque
 
 }
 
-void RenderSystem::handle_particle_rendering(const RenderRequest& render_request, const GLuint& program, const mat3& projection, const Transform& transform)
+void RenderSystem::drawParticles(const mat3& projection)
 {
-	auto& particle_emitter_registry = registry.particleEmitters;
-
-	for (int i = 0; i < particle_emitter_registry.size(); i++)
+	auto& particle_emitters = registry.particleEmitters;
+	if (particle_emitters.size() == 0)
 	{
-		// Redundantly calling set program again
-		glUseProgram(program);
+		return;
+	}
 
-		GLint M_v_loc = glGetUniformLocation(program, "M_v");
-		GLint M_p_loc = glGetUniformLocation(program, "M_p");
-		GLint particleSize_loc = glGetUniformLocation(program, "particleSize");
-		GLint startColor_loc = glGetUniformLocation(program, "startColor");
-		GLint endColor_loc = glGetUniformLocation(program, "endColor");
-		GLint lifetime_loc = glGetUniformLocation(program, "lifetime");
-		//assert(M_v_loc > -1);
-		assert(M_p_loc > -1);
-		assert(particleSize_loc > -1);
-		assert(startColor_loc > -1);
-		assert(endColor_loc > -1);
-		assert(lifetime_loc > -1);
-		gl_has_errors();
+	const GLuint program = effects[(GLuint)EFFECT_ASSET_ID::PARTICLES];
+	glUseProgram(program);
+	glBindVertexArray(particle_vao);
+	glBindBuffer(GL_ARRAY_BUFFER, particle_instance_vbo);
+	gl_has_errors();
 
-		// Setting uniform values to the currently bound program
-		glUniformMatrix3fv(M_v_loc, 1, GL_FALSE, (float*)&transform.mat);
-		gl_has_errors();
+	const GLint M_p_loc = glGetUniformLocation(program, "M_p");
+	const GLint particleSize_loc = glGetUniformLocation(program, "particleSize");
+	const GLint startColor_loc = glGetUniformLocation(program, "startColor");
+	const GLint endColor_loc = glGetUniformLocation(program, "endColor");
+	const GLint lifetimeProgress_loc = glGetUniformLocation(program, "lifetimeProgress");
+	assert(M_p_loc > -1);
+	assert(particleSize_loc > -1);
+	assert(startColor_loc > -1);
+	assert(endColor_loc > -1);
+	assert(lifetimeProgress_loc > -1);
 
-		glUniformMatrix3fv(M_p_loc, 1, GL_FALSE, (float*)&projection);
-		gl_has_errors();
+	glUniformMatrix3fv(M_p_loc, 1, GL_FALSE, (const float*)&projection);
+	gl_has_errors();
 
-		auto& particle_emitter_entity = particle_emitter_registry.entities[i];
-		auto& particle_emitter_component = particle_emitter_registry.components[i];
-		auto& emitter_instance = particle_emitter_component.emitter_instance;
+	for (size_t i = 0; i < particle_emitters.size(); ++i)
+	{
+		const ParticleEmitter& emitter_component = particle_emitters.components[i];
+		const Emitter& emitter = emitter_component.emitter_instance;
 
-		glUniform3fv(startColor_loc, 1, &particle_emitter_component.particle_start_color[0]);
-		gl_has_errors();
+		if (!emitter.is_alive() || !std::isfinite(emitter_component.particle_size) || emitter_component.particle_size <= 0.f)
+		{
+			continue;
+		}
 
-		glUniform3fv(endColor_loc, 1, &particle_emitter_component.particle_end_color[0]);
-		gl_has_errors();
+		const std::vector<vec2>& positions = emitter.get_positions();
+		const size_t particle_count = std::min(positions.size(), Emitter::MAX_PARTICLES_PER_EMITTER);
+		if (particle_count == 0)
+		{
+			continue;
+		}
 
-		auto& emitter_timer_registry = registry.emitterTimers;
-		auto& emitter_timer = emitter_timer_registry.get(particle_emitter_entity);
-		
-		gl_has_errors();
+		glBufferSubData(
+			GL_ARRAY_BUFFER,
+			0,
+			static_cast<GLsizeiptr>(particle_count * sizeof(vec2)),
+			positions.data()
+		);
 
-		glUniform1f(particleSize_loc, particle_emitter_component.particle_size);
-		gl_has_errors();
+		glUniform3fv(startColor_loc, 1, &emitter_component.particle_start_color[0]);
+		glUniform3fv(endColor_loc, 1, &emitter_component.particle_end_color[0]);
+		glUniform1f(particleSize_loc, emitter_component.particle_size);
+		glUniform1f(lifetimeProgress_loc, emitter.get_lifetime_progress());
 
-		glUniform1f(lifetime_loc, emitter_instance.get_base_lifetime());
-		gl_has_errors();
-
-		emitter_instance.draw();
-
+		glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, static_cast<GLsizei>(particle_count));
 		gl_has_errors();
 	}
+
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glBindVertexArray(dummy_vao);
+	gl_has_errors();
 }
 
 
@@ -258,9 +268,9 @@ bool RenderSystem::fontInit_internal(const std::string& font_filename, unsigned 
 			glm::ivec2(face->glyph->bitmap.width, face->glyph->bitmap.rows),
 			glm::ivec2(face->glyph->bitmap_left, face->glyph->bitmap_top),
 			static_cast<unsigned int>(face->glyph->advance.x),
-			c
+			static_cast<char>(c)
 		};
-		m_ftCharacters.insert(std::pair<char, Character>(c, character));
+		m_ftCharacters.insert(std::pair<char, Character>(static_cast<char>(c), character));
 	}
 	glBindTexture(GL_TEXTURE_2D, 0);
 
@@ -373,18 +383,6 @@ void RenderSystem::renderText(const std::string& text, float x, float y, float s
 	glBindTexture(GL_TEXTURE_2D, 0);
 
 	gl_has_errors();
-}
-
-void RenderSystem::particles_step(const float& elapsed_ms)
-{
-	auto& particle_emitters = registry.particleEmitters;
-
-	for (int i = 0; i < particle_emitters.size(); i++)
-	{
-		auto& emitter_instance = particle_emitters.components[i].emitter_instance;
-		emitter_instance.update(elapsed_ms);
-		gl_has_errors();
-	}
 }
 
 void RenderSystem::handle_normal_map_uniform(Entity entity, const GLuint program)
@@ -501,7 +499,8 @@ void RenderSystem::configure_base_uniforms(Entity entity, const mat3& projection
 
 	// Configuring lightPosition 
 	GLint lightPosition_uloc = glGetUniformLocation(program, "lightPosition");
-	glUniform3fv(lightPosition_uloc, 1, (float*)& vec3(motion.position, directional_light_component.z_depth));
+	const vec3 light_position(motion.position, directional_light_component.z_depth);
+	glUniform3fv(lightPosition_uloc, 1, &light_position[0]);
 	gl_has_errors();
 
 	// Configuring lightColor
@@ -610,9 +609,6 @@ void RenderSystem::drawTexturedMesh(Entity entity,
 	else if (render_request.used_effect == EFFECT_ASSET_ID::HEALTH_BAR)
 	{
 		handle_health_bar_rendering(render_request, program);
-	} else if (render_request.used_effect == EFFECT_ASSET_ID::PARTICLES)
-	{
-		handle_particle_rendering(render_request, program, projection, transform);
 	}
 	else
 	{
@@ -700,7 +696,7 @@ void RenderSystem::draw()
 	// Clearing backbuffer
 	glViewport(0, 0, w, h);
 	glDepthRange(0.00001, 10);
-	glClearColor(0.66, 0.73, 0.76 , 1.0);
+	glClearColor(0.66f, 0.73f, 0.76f, 1.0f);
 	glClearDepth(10.f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	glEnable(GL_BLEND);
@@ -726,6 +722,8 @@ void RenderSystem::draw()
 
 		drawTexturedMesh(entity, projection_2D);
 	}
+
+	drawParticles(projection_2D);
 
 	// Phase 2: Draw only bullet entities
 	for (Entity entity : registry.renderRequests.entities)

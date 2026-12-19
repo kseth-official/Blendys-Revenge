@@ -42,7 +42,6 @@ public:
 	ComponentContainer<Sniper> snipers;
 	ComponentContainer<Protection> protections;
 	ComponentContainer<ParticleEmitter> particleEmitters;
-	ComponentContainer<EmitterTimer> emitterTimers;
 	ComponentContainer<Cleaner> cleaners;
 	ComponentContainer<SplitShooter> splitShooters;
 	ComponentContainer<Loot> loots;
@@ -99,7 +98,6 @@ public:
 		registry_list.push_back(&protections);
 		registry_list.push_back(&Mesh_entity);
 		registry_list.push_back(&particleEmitters);
-		registry_list.push_back(&emitterTimers);
 	}
 
 	void clear_all_components() {
