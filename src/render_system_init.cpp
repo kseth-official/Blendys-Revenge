@@ -65,7 +65,7 @@ bool RenderSystem::init(GLFWwindow* window_arg)
     initializeGlTextures();
 	initializeGlEffects();
 	initializeGlGeometryBuffers();
-	//initializeParticleSystem();
+	initializeParticleSystem();
 	initializeFonts();
 
 	return true;
@@ -238,10 +238,41 @@ void RenderSystem::initializeGlGeometryBuffers()
 	bindVBOandIBO(GEOMETRY_BUFFER_ID::SCREEN_TRIANGLE, screen_vertices, screen_indices);
 }
 
-//void RenderSystem::initializeParticleSystem()
-//{
-//	emitter.init();
-//}
+void RenderSystem::initializeParticleSystem()
+{
+	const std::array<vec2, 4> quad_vertices = {
+		vec2{ 0.0f, 0.0f }, // Bottom Left
+		vec2{ 1.0f, 0.0f }, // Bottom Right
+		vec2{ 0.0f, 1.0f }, // Top Left
+		vec2{ 1.0f, 1.0f }  // Top Right
+	};
+
+	glGenVertexArrays(1, &particle_vao);
+	glBindVertexArray(particle_vao);
+
+	glGenBuffers(1, &particle_quad_vbo);
+	glBindBuffer(GL_ARRAY_BUFFER, particle_quad_vbo);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(quad_vertices), quad_vertices.data(), GL_STATIC_DRAW);
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(vec2), (void*)0);
+	glVertexAttribDivisor(0, 0);
+
+	glGenBuffers(1, &particle_instance_vbo);
+	glBindBuffer(GL_ARRAY_BUFFER, particle_instance_vbo);
+	glBufferData(
+		GL_ARRAY_BUFFER,
+		Emitter::MAX_PARTICLES_PER_EMITTER * sizeof(vec2),
+		nullptr,
+		GL_DYNAMIC_DRAW
+	);
+	glEnableVertexAttribArray(1);
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(vec2), (void*)0);
+	glVertexAttribDivisor(1, 1);
+
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glBindVertexArray(dummy_vao);
+	gl_has_errors();
+}
 
 RenderSystem::~RenderSystem()
 {
@@ -249,6 +280,12 @@ RenderSystem::~RenderSystem()
 	// but it's polite to clean after yourself.
 	glDeleteBuffers((GLsizei)vertex_buffers.size(), vertex_buffers.data());
 	glDeleteBuffers((GLsizei)index_buffers.size(), index_buffers.data());
+	if (particle_quad_vbo != 0)
+		glDeleteBuffers(1, &particle_quad_vbo);
+	if (particle_instance_vbo != 0)
+		glDeleteBuffers(1, &particle_instance_vbo);
+	if (particle_vao != 0)
+		glDeleteVertexArrays(1, &particle_vao);
 	glDeleteTextures((GLsizei)texture_gl_handles.size(), texture_gl_handles.data());
 	glDeleteTextures(1, &off_screen_render_buffer_color);
 	glDeleteRenderbuffers(1, &off_screen_render_buffer_depth);
@@ -264,6 +301,8 @@ RenderSystem::~RenderSystem()
 	// remove all entities created by the render system
 	while (registry.renderRequests.entities.size() > 0)
 	    registry.remove_all_components_of(registry.renderRequests.entities.back());
+	while (registry.particleEmitters.entities.size() > 0)
+		registry.remove_all_components_of(registry.particleEmitters.entities.back());
 }
 
 void RenderSystem::debug_fps(const mat3& projection)
