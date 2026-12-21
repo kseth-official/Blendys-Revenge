@@ -18,9 +18,13 @@ std::vector<vec2> getRectangleEdge(const Motion&, std::vector<vec2>&);
 Box calculate_overlap_area(const vec2&, const vec2&, const vec2&, const vec2&);
 bool isPointInBox(const vec2&, const Box&);
 Mesh* getMeshForEntity(const Entity& entity);
-//extern Grid grid;
 
 namespace {
+
+// Broad-phase grid covering the window plus a margin for entities spawning
+// off-screen; anything further out is clamped into the border cells.
+constexpr float COLLISION_CELL_SIZE = 160.f;
+constexpr float COLLISION_GRID_MARGIN = 400.f;
 
 enum CollisionLayer : uint8_t {
 	LAYER_PLAYER = 1 << 0,
@@ -586,11 +590,25 @@ void PhysicsSystem::step(float elapsed_ms)
 	detect_collisions();
 }
 
-// Check for collisions between all moving entities. Pairs whose layers can
-// never interact are skipped before reaching collides().
+// Uniform-grid broad phase. Only pairs that share a cell and whose layers can
+// interact reach collides(); they are evaluated in the same (i, j) order as a
+// full all-pairs scan of registry.mesh_collision so event order is unchanged.
 void PhysicsSystem::detect_collisions()
 {
+	const int grid_columns = static_cast<int>(std::ceil((window_width_px + 2.f * COLLISION_GRID_MARGIN) / COLLISION_CELL_SIZE));
+	const int grid_rows = static_cast<int>(std::ceil((window_height_px + 2.f * COLLISION_GRID_MARGIN) / COLLISION_CELL_SIZE));
+	collision_cells.resize(static_cast<size_t>(grid_columns) * grid_rows);
+	for (std::vector<uint32_t>& cell : collision_cells) {
+		cell.clear();
+	}
 	collision_proxies.clear();
+	candidate_pairs.clear();
+
+	auto to_cell = [](float coordinate, int cell_count) {
+		const float cell = std::floor((coordinate + COLLISION_GRID_MARGIN) / COLLISION_CELL_SIZE);
+		return static_cast<int>(glm::clamp(cell, 0.f, static_cast<float>(cell_count - 1)));
+	};
+
 	for (const Entity& entity : registry.mesh_collision.entities) {
 		if (!registry.motions.has(entity)) {
 			continue;
@@ -599,24 +617,64 @@ void PhysicsSystem::detect_collisions()
 		if (layers == 0) {
 			continue;
 		}
-		collision_proxies.push_back({ entity, &registry.motions.get(entity), layers });
+		Motion& motion = registry.motions.get(entity);
+		// A square covering both the scaled bounding box and the scale.y
+		// radius used by minion separation.
+		const float half_extent = std::max(std::abs(motion.scale.x), std::abs(motion.scale.y)) / 2.f;
+		if (std::isnan(motion.position.x) || std::isnan(motion.position.y) || std::isnan(half_extent)) {
+			continue;
+		}
+
+		const CollisionProxy proxy{
+			entity,
+			&motion,
+			layers,
+			to_cell(motion.position.x - half_extent, grid_columns),
+			to_cell(motion.position.y - half_extent, grid_rows),
+			to_cell(motion.position.x + half_extent, grid_columns),
+			to_cell(motion.position.y + half_extent, grid_rows),
+		};
+		const uint32_t proxy_index = static_cast<uint32_t>(collision_proxies.size());
+		collision_proxies.push_back(proxy);
+		for (int cell_y = proxy.min_cell_y; cell_y <= proxy.max_cell_y; cell_y++) {
+			for (int cell_x = proxy.min_cell_x; cell_x <= proxy.max_cell_x; cell_x++) {
+				collision_cells[static_cast<size_t>(cell_y) * grid_columns + cell_x].push_back(proxy_index);
+			}
+		}
 	}
 
-	// note starting j at i+1 to compare all (i,j) pairs only once (and to not compare with itself)
-	for (size_t i = 0; i < collision_proxies.size(); i++) {
-		CollisionProxy& first = collision_proxies[i];
-		for (size_t j = i + 1; j < collision_proxies.size(); j++) {
-			CollisionProxy& second = collision_proxies[j];
-			if (!layers_can_interact(first.layers, second.layers)) {
-				continue;
+	for (int cell_y = 0; cell_y < grid_rows; cell_y++) {
+		for (int cell_x = 0; cell_x < grid_columns; cell_x++) {
+			const std::vector<uint32_t>& cell = collision_cells[static_cast<size_t>(cell_y) * grid_columns + cell_x];
+			for (size_t a = 0; a < cell.size(); a++) {
+				const CollisionProxy& first = collision_proxies[cell[a]];
+				for (size_t b = a + 1; b < cell.size(); b++) {
+					const CollisionProxy& second = collision_proxies[cell[b]];
+					// Pairs sharing several cells are only emitted from the
+					// cell holding the top-left corner of their overlap.
+					if (std::max(first.min_cell_x, second.min_cell_x) != cell_x
+						|| std::max(first.min_cell_y, second.min_cell_y) != cell_y) {
+						continue;
+					}
+					if (!layers_can_interact(first.layers, second.layers)) {
+						continue;
+					}
+					candidate_pairs.push_back((static_cast<uint64_t>(cell[a]) << 32) | cell[b]);
+				}
 			}
-			if (collides(first.entity, second.entity, *first.motion, *second.motion))
-			{
-				// Create a collisions event
-				// We are abusing the ECS system a bit in that we potentially insert muliple collisions for the same entity
-				registry.collisions.emplace_with_duplicates(first.entity, second.entity);
-				registry.collisions.emplace_with_duplicates(second.entity, first.entity);
-			}
+		}
+	}
+
+	std::sort(candidate_pairs.begin(), candidate_pairs.end());
+	for (const uint64_t pair : candidate_pairs) {
+		CollisionProxy& first = collision_proxies[static_cast<size_t>(pair >> 32)];
+		CollisionProxy& second = collision_proxies[static_cast<size_t>(pair & 0xFFFFFFFFu)];
+		if (collides(first.entity, second.entity, *first.motion, *second.motion))
+		{
+			// Create a collisions event
+			// We are abusing the ECS system a bit in that we potentially insert muliple collisions for the same entity
+			registry.collisions.emplace_with_duplicates(first.entity, second.entity);
+			registry.collisions.emplace_with_duplicates(second.entity, first.entity);
 		}
 	}
 }

@@ -60,10 +60,16 @@ private:
         Entity entity;
         Motion* motion;
         uint8_t layers;
+        int min_cell_x;
+        int min_cell_y;
+        int max_cell_x;
+        int max_cell_y;
     };
 
     // Reused every frame so the broad phase does not allocate in steady state.
     std::vector<CollisionProxy> collision_proxies;
+    std::vector<std::vector<uint32_t>> collision_cells;
+    std::vector<uint64_t> candidate_pairs;
 
     void detect_collisions();
 };
