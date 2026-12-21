@@ -372,7 +372,9 @@ void PhysicsSystem::step(float elapsed_ms)
 	auto& motion_registry = registry.motions;
 	static float accumulatedTime = 0.0f;
 	accumulatedTime += elapsed_ms;
-	for (uint i = 0; i < motion_registry.size(); i++)
+	// Iterates backwards because removing an entity swaps the last one into
+	// its slot, which a forward loop would then skip.
+	for (uint i = (uint)motion_registry.size(); i-- > 0;)
 	{
 		Motion& motion = motion_registry.components[i];
 		Entity entity = motion_registry.entities[i];
