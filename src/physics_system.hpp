@@ -50,4 +50,7 @@ public:
             }
         }
     }
+
+private:
+    void detect_collisions();
 };

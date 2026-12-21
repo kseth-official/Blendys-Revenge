@@ -547,38 +547,12 @@ void PhysicsSystem::step(float elapsed_ms)
 	//float alphaFactor = 1.0f - bloodLossPercentage / 100.0f;
 	//render_Screen(alphaFactor);
 
-	// Check for collisions between all moving entities
+	detect_collisions();
+}
 
-	//grid.clearAllCells();
-	//
-	//for (const Entity& entity : registry.mesh_collision.entities) {
-	//	if (registry.motions.has(entity)) {
-	//		Motion& motion = registry.motions.get(entity);
-	//		grid.addEntity(entity, motion);
-	//	}
-	//}
-
-	// Collision check with grid optimization
-	//for (const Entity& entity_i : registry.mesh_collision.entities) {
-	//	if (registry.motions.has(entity_i)) {
-	//		/*Motion& motion_i = registry.motions.get(entity_i);
-	//		Grid grid = *registry.grid;
-	//		grid.getNearbyEntities(entity_i, motion_i);*/
-	//		//auto nearbyEntities = grid.getNearbyEntities(entity_i, motion_i);
-	//		/*for (const Entity& entity_j : nearbyEntities) {
-	//			if (entity_i == entity_j) continue;
-	//			if (registry.motions.has(entity_j)) {
-	//				Motion& motion_j = registry.motions.get(entity_j);
-	//				if (collides(entity_i, entity_j, motion_i, motion_j))
-	//				{
-	//					registry.collisions.emplace_with_duplicates(entity_i, entity_j);
-	//					registry.collisions.emplace_with_duplicates(entity_j, entity_i);
-	//				}
-	//			}
-	//		}*/
-	//	}
-	//}
-
+// Check for collisions between all moving entities
+void PhysicsSystem::detect_collisions()
+{
 	ComponentContainer<Mesh_collision>& mesh_Collision_container = registry.mesh_collision;
 	for (uint i = 0; i < mesh_Collision_container.entities.size(); i++)
 	{
