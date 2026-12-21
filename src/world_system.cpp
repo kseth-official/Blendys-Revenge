@@ -204,7 +204,7 @@ namespace {
 
 // World initialization
 // Note, this has a lot of OpenGL specific things, could be moved to the renderer
-GLFWwindow* WorldSystem::create_window() {
+GLFWwindow* WorldSystem::create_window(bool mute_audio) {
 	///////////////////////////////////////
 	// Initialize GLFW
 	glfwSetErrorCallback(glfw_err_cb);
@@ -244,9 +244,16 @@ GLFWwindow* WorldSystem::create_window() {
 
 	//////////////////////////////////////
 	// Loading music and sounds with SDL
+	if (mute_audio) {
+		// Must be set before SDL_Init picks an audio driver.
+		SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
+	}
 	if (SDL_Init(SDL_INIT_AUDIO) < 0) {
 		fprintf(stderr, "Failed to initialize SDL Audio");
 		return nullptr;
+	}
+	if (mute_audio) {
+		printf("Audio muted (SDL audio driver: %s)\n", SDL_GetCurrentAudioDriver());
 	}
 	if (Mix_OpenAudio(44100, MIX_DEFAULT_FORMAT, 2, 2048) == -1) {
 		fprintf(stderr, "Failed to open audio device");

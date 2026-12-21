@@ -20,8 +20,9 @@ class WorldSystem
 public:
 	WorldSystem();
 
-	// Creates a window
-	GLFWwindow* create_window();
+	// Creates a window. With mute_audio, sound is routed to SDL's silent
+	// "dummy" audio driver so every audio code path still runs.
+	GLFWwindow* create_window(bool mute_audio = false);
 
 	// starts the game
 	void init(RenderSystem* renderer);
