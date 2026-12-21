@@ -1348,10 +1348,11 @@ void WorldSystem::handlePlayerMovement(int key, int action) {
 }
 
 void WorldSystem::on_key(int key, int, int action, int mod) {
-	if (!cutscene_active) {
-		handlePlayerMovement(key, action);
-	}
-	
+	// Key state is tracked during cutscenes too: a movement key released while a
+	// cutscene is showing would otherwise stay pressed once gameplay resumes.
+	// Movement itself is not applied while a cutscene pauses the game.
+	handlePlayerMovement(key, action);
+
 
 	// Toggle the help screen visibility when "H" is pressed
 	if (action == GLFW_RELEASE && key == GLFW_KEY_H && !cutscene_active) {
