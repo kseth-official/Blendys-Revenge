@@ -570,9 +570,8 @@ void WorldSystem::update_blendy_animation(float elapsed_ms_since_last_update) {
 	// get what the render request status should be
 	if (blendy_motion.velocity.x == 0 && blendy_motion.velocity.y == 0) {
 		// just keep the current image
-		registry.renderRequests.remove(player_blendy);
 		if (!blendy.up && !blendy.down && !blendy.right && !blendy.left) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BLENDY,
 					TEXTURE_ASSET_ID::BLENDY_NM,
@@ -587,7 +586,6 @@ void WorldSystem::update_blendy_animation(float elapsed_ms_since_last_update) {
 	}
 	else {
 		// blendy is moving - calculate appropriate frame to put in render request
-		registry.renderRequests.remove(player_blendy);
 		get_blendy_render_request(blendy.up, blendy.down, blendy.right, blendy.left, blendy.frame_stage);
 		blendy_motion.y_animate = get_y_animate(blendy.frame_stage, blendy.going_up,player_blendy);
 	}
@@ -638,23 +636,14 @@ void WorldSystem::update_boss_animation(float elapsed_ms_since_last_update) {
 	}
 	// get what the render request status should be
 	if (boss_motion.velocity.x == 0 && boss_motion.velocity.y == 0) {
-		// just keep the current image
-		if (!boss_minion.up && !boss_minion.down && !boss_minion.right && !boss_minion.left) {
-			RenderRequest request = registry.renderRequests.get(boss);
-			registry.renderRequests.remove(boss);
-			registry.renderRequests.insert(
-				boss,
-				{ request.used_texture, request.used_normal_map,request.used_effect,request.used_geometry });
-		}
-		else {
-			registry.renderRequests.remove(boss);
+		// keep the current image unless the boss is facing a direction
+		if (boss_minion.up || boss_minion.down || boss_minion.right || boss_minion.left) {
 			get_minion_render_request(boss_minion.up, boss_minion.down, boss_minion.right, boss_minion.left, boss_minion.frame_stage,EnemyType::BOSS,boss);
 		}
 		final_boss.going_up = 1;
 		boss_motion.y_animate = 0.f;
 	}
 	else {
-		registry.renderRequests.remove(boss);
 		get_minion_render_request(boss_minion.up, boss_minion.down, boss_minion.right, boss_minion.left, boss_minion.frame_stage, EnemyType::BOSS, boss);
 		boss_motion.y_animate = get_y_animate(boss_minion.frame_stage, final_boss.going_up,boss);
 	}
@@ -669,19 +658,8 @@ void WorldSystem::update_minion_animation(float /*elapsed_ms_since_last_update*/
 		Motion& minion_motion = registry.motions.get(registry.minions.entities[j]);
 		if (minion.type == EnemyType::BOSS)
 			continue;
-		// get what the render request status should be
-		// if minion is not moving, render original image
-		if (minion_motion.velocity.x == 0 && minion_motion.velocity.y == 0) {
-			// just keep the current image
-			RenderRequest request = registry.renderRequests.get(registry.minions.entities[j]);
-			registry.renderRequests.remove(registry.minions.entities[j]);
-			registry.renderRequests.insert(
-				registry.minions.entities[j],
-				{ request.used_texture, request.used_normal_map,request.used_effect,request.used_geometry });
-		}
-		else {
-			// minion is moving - calculate appropriate frame to put in render request
-			registry.renderRequests.remove(registry.minions.entities[j]);
+		// a minion that is not moving keeps its current image
+		if (minion_motion.velocity.x != 0 || minion_motion.velocity.y != 0) {
 			get_minion_render_request(minion.up, minion.down, minion.right, minion.left, minion.frame_stage, minion.type, registry.minions.entities[j]);
 		}
 	}
@@ -898,14 +876,6 @@ void WorldSystem::render_cursor() {
 		return;
 	}
 	registry.motions.get(cursor).position = mouse_position;
-	registry.renderRequests.remove(cursor);
-	registry.renderRequests.insert(
-		cursor,
-		{ TEXTURE_ASSET_ID::CURSOR,
-			TEXTURE_ASSET_ID::TEXTURE_COUNT,
-		 EFFECT_ASSET_ID::TEXTURED,
-		GEOMETRY_BUFFER_ID::SPRITE });
-
 }
 // Reset the world state to its initial state
 void WorldSystem::restart_game() {
@@ -1455,7 +1425,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 	if (up && right) {
 		// going up
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BRT_0,
 					TEXTURE_ASSET_ID::BRT_0_N,
@@ -1463,7 +1433,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BRT_1,
 					TEXTURE_ASSET_ID::BRT_1_N,
@@ -1471,7 +1441,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BRT_2,
 					TEXTURE_ASSET_ID::BRT_2_N,
@@ -1479,7 +1449,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 3 || stage == 4) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BRT_3,
 					TEXTURE_ASSET_ID::BRT_3_N,
@@ -1489,7 +1459,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 	}
 	else if (down && right) {
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BRB_0,
 					TEXTURE_ASSET_ID::BRB_0_N,
@@ -1497,7 +1467,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BRB_1,
 					TEXTURE_ASSET_ID::BRB_1_N,
@@ -1505,7 +1475,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BRB_2,
 					TEXTURE_ASSET_ID::BRB_2_N,
@@ -1513,7 +1483,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 3 || stage == 4) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BRB_3,
 					TEXTURE_ASSET_ID::BRB_3_N,
@@ -1523,7 +1493,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 	}
 	else if (up && left) {
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BLT_0,
 					TEXTURE_ASSET_ID::BLT_0_N,
@@ -1531,7 +1501,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BLT_1,
 					TEXTURE_ASSET_ID::BLT_1_N,
@@ -1539,7 +1509,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BLT_2,
 					TEXTURE_ASSET_ID::BLT_2_N,
@@ -1547,7 +1517,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 3 || stage == 4) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BLT_3,
 					TEXTURE_ASSET_ID::BLT_3_N,
@@ -1558,7 +1528,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 	else if (down && left) {
 		// going up
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BLB_0,
 					TEXTURE_ASSET_ID::BLB_0_N,
@@ -1566,7 +1536,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BLB_1,
 					TEXTURE_ASSET_ID::BLB_1_N,
@@ -1574,7 +1544,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BLB_2,
 					TEXTURE_ASSET_ID::BLB_2_N,
@@ -1582,7 +1552,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 3 || stage == 4) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::BLB_3,
 					TEXTURE_ASSET_ID::BLB_3_N,
@@ -1593,7 +1563,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 	else if (up) {
 		// going up
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::UFRAME_0,
 					TEXTURE_ASSET_ID::UFRAME_0_NM,
@@ -1601,7 +1571,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::UFRAME_1,
 					TEXTURE_ASSET_ID::UFRAME_1_NM,
@@ -1609,7 +1579,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::UFRAME_2,
 					TEXTURE_ASSET_ID::UFRAME_2_NM,
@@ -1617,7 +1587,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 3 || stage == 4) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::UFRAME_3,
 					TEXTURE_ASSET_ID::UFRAME_3_NM,
@@ -1628,7 +1598,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 	else if (down) {
 		// going down
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::DFRAME_0,
 					TEXTURE_ASSET_ID::DFRAME_0_NM,
@@ -1636,7 +1606,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::DFRAME_1,
 					TEXTURE_ASSET_ID::DFRAME_1_NM,
@@ -1644,7 +1614,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::DFRAME_2,
 					TEXTURE_ASSET_ID::DFRAME_2_NM,
@@ -1652,7 +1622,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 3 || stage == 4) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::DFRAME_3,
 					TEXTURE_ASSET_ID::DFRAME_3_NM,
@@ -1663,7 +1633,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 	else if (right) {
 		// going right
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::RFRAME_0,
 					TEXTURE_ASSET_ID::RFRAME_0_NM,
@@ -1671,7 +1641,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::RFRAME_1,
 					TEXTURE_ASSET_ID::RFRAME_1_NM,
@@ -1679,7 +1649,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::RFRAME_2,
 					TEXTURE_ASSET_ID::RFRAME_2_NM,
@@ -1687,7 +1657,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 3 || stage == 4) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::RFRAME_3,
 					TEXTURE_ASSET_ID::RFRAME_3_NM,
@@ -1698,7 +1668,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 	else if (left) {
 		// going left
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::LFRAME_0,
 					TEXTURE_ASSET_ID::LFRAME_0_NM,
@@ -1706,7 +1676,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::LFRAME_1,
 					TEXTURE_ASSET_ID::LFRAME_1_NM,
@@ -1714,7 +1684,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::LFRAME_2,
 					TEXTURE_ASSET_ID::LFRAME_2_NM,
@@ -1722,7 +1692,7 @@ void WorldSystem::get_blendy_render_request(bool up, bool down, bool right, bool
 				GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 3 || stage == 4) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				player_blendy,
 				{ TEXTURE_ASSET_ID::LFRAME_3,
 					TEXTURE_ASSET_ID::LFRAME_3_NM,
@@ -1770,7 +1740,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 			texture = static_cast<TEXTURE_ASSET_ID>(static_cast<int>(texture) + 4);
 		}
 		TEXTURE_ASSET_ID normal_map = static_cast<TEXTURE_ASSET_ID>(static_cast<int>(texture) + 1);
-		registry.renderRequests.insert(
+		registry.renderRequests.insert_or_assign(
 			minion,
 			{ texture,
 				normal_map,
@@ -1818,7 +1788,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 			texture = static_cast<TEXTURE_ASSET_ID>(static_cast<int>(texture) + 6);
 		}
 		TEXTURE_ASSET_ID normal_map = static_cast<TEXTURE_ASSET_ID>(static_cast<int>(texture) + 1);
-		registry.renderRequests.insert(
+		registry.renderRequests.insert_or_assign(
 			minion,
 			{ texture,
 				normal_map,
@@ -1830,7 +1800,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 	if (up) {
 		// going up
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MUP_0,
 					TEXTURE_ASSET_ID::MUP_0_NM,
@@ -1838,7 +1808,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MUP_1,
 					TEXTURE_ASSET_ID::MUP_1_NM,
@@ -1846,7 +1816,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MUP_2,
 					TEXTURE_ASSET_ID::MUP_2_NM,
@@ -1857,7 +1827,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 	else if (down) {
 		// going down
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MDOWN_0,
 				 TEXTURE_ASSET_ID::MDOWN_0_NM,
@@ -1865,7 +1835,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MDOWN_1,
 					TEXTURE_ASSET_ID::MDOWN_1_NM,
@@ -1873,7 +1843,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MDOWN_2,
 					TEXTURE_ASSET_ID::MDOWN_2_NM,
@@ -1884,7 +1854,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 	else if (right) {
 		// going right
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MRIGHT_0,
 					TEXTURE_ASSET_ID::MRIGHT_0_NM,
@@ -1892,7 +1862,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MRIGHT_1,
 					TEXTURE_ASSET_ID::MRIGHT_1_NM,
@@ -1900,7 +1870,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MRIGHT_2,
 					TEXTURE_ASSET_ID::MRIGHT_2_NM,
@@ -1911,7 +1881,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 	else if (left) {
 		// going left
 		if (stage == 0) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MLEFT_0,
 					TEXTURE_ASSET_ID::MLEFT_0_NM,
@@ -1919,7 +1889,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 1) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MLEFT_1,
 					TEXTURE_ASSET_ID::MLEFT_1_NM,
@@ -1927,7 +1897,7 @@ void WorldSystem::get_minion_render_request(bool up, bool down, bool right, bool
 				 GEOMETRY_BUFFER_ID::SPRITE });
 		}
 		else if (stage == 2) {
-			registry.renderRequests.insert(
+			registry.renderRequests.insert_or_assign(
 				minion,
 				{ TEXTURE_ASSET_ID::MLEFT_2,
 					TEXTURE_ASSET_ID::MLEFT_2_NM,
