@@ -1,6 +1,9 @@
 // internal
 #include "physics_system.hpp"
 #include "world_init.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <iostream>
 #include <vector>
 
@@ -10,17 +13,164 @@ std::unordered_map<Direction, Mesh> PhysicsSystem::loaded_blendy_meshes;
 std::unordered_map<Direction, Mesh> PhysicsSystem::loaded_minion_meshes;
 std::unordered_map<Direction, Mesh> PhysicsSystem::loaded_boss_meshes;
 
-bool isParallel(const std::vector<vec2>&, const vec2&);
-std::pair<float, float> projectOntoAxis(const std::vector<vec2>&, const vec2&);
-bool projectionsOverlap(const std::pair<float, float>&, const std::pair<float, float>&);
 bool checkMeshCollisionSAT(Mesh*, const Motion&, Mesh*, const Motion&, const Box);
 std::vector<vec2> getRectangleEdge(const Motion&, std::vector<vec2>&);
 Box calculate_overlap_area(const vec2&, const vec2&, const vec2&, const vec2&);
 bool isPointInBox(const vec2&, const Box&);
-void calculateMeshAxes(const std::vector<vec2>& vertices, std::vector<vec2>& axes);
-bool checkForCollision(const std::vector<vec2>& shape1, const std::vector<vec2>& shape2, const std::vector<vec2>& axes);
 Mesh* getMeshForEntity(const Entity& entity);
-//extern Grid grid;
+
+namespace {
+
+// Broad-phase grid covering the window plus a margin for entities spawning
+// off-screen; anything further out is clamped into the border cells.
+constexpr float COLLISION_CELL_SIZE = 160.f;
+constexpr float COLLISION_GRID_MARGIN = 400.f;
+
+enum CollisionLayer : uint8_t {
+	LAYER_PLAYER = 1 << 0,
+	LAYER_MINION = 1 << 1,
+	LAYER_BOSS = 1 << 2,
+	LAYER_BULLET = 1 << 3,
+	LAYER_ENEMY_BULLET = 1 << 4,
+	LAYER_POWERUP = 1 << 5,
+};
+
+uint8_t get_collision_layers(const Entity& entity)
+{
+	uint8_t layers = 0;
+	if (registry.players.has(entity)) layers |= LAYER_PLAYER;
+	if (registry.minions.has(entity)) layers |= LAYER_MINION;
+	if (registry.boss.has(entity)) layers |= LAYER_BOSS;
+	if (registry.bullets.has(entity)) layers |= LAYER_BULLET;
+	if (registry.enemyBullets.has(entity)) layers |= LAYER_ENEMY_BULLET;
+	if (registry.powerUps.has(entity)) layers |= LAYER_POWERUP;
+	return layers;
+}
+
+// Must accept every pair for which collides() can report a hit or apply
+// minion separation.
+bool layers_can_interact(uint8_t first, uint8_t second)
+{
+	auto is_pair = [first, second](uint8_t a, uint8_t b) {
+		return ((first & a) && (second & b)) || ((first & b) && (second & a));
+	};
+	return is_pair(LAYER_MINION, LAYER_MINION)
+		|| is_pair(LAYER_MINION, LAYER_BULLET)
+		|| is_pair(LAYER_PLAYER, LAYER_ENEMY_BULLET)
+		|| is_pair(LAYER_PLAYER, LAYER_MINION)
+		|| is_pair(LAYER_PLAYER, LAYER_POWERUP)
+		|| is_pair(LAYER_BOSS, LAYER_POWERUP);
+}
+
+// A mesh triangle reduced to the corners inside the overlap box, with the
+// edge normals used as separating axes.
+struct ClippedTriangle
+{
+	std::array<vec2, 3> points;
+	std::array<vec2, 3> axes;
+	vec2 min_corner;
+	vec2 max_corner;
+	int point_count = 0;
+	int axis_count = 0;
+};
+
+// For two full triangles SAT is exact, so disjoint bounds already prove there
+// is no overlap. Clipped points/segments keep their full SAT behaviour.
+bool bounds_rule_out_overlap(const ClippedTriangle& first, const ClippedTriangle& second)
+{
+	if (first.axis_count < 3 || second.axis_count < 3) {
+		return false;
+	}
+	return first.max_corner.x < second.min_corner.x || second.max_corner.x < first.min_corner.x
+		|| first.max_corner.y < second.min_corner.y || second.max_corner.y < first.min_corner.y;
+}
+
+std::vector<vec2> sat_world_vertices;
+std::vector<ClippedTriangle> sat_triangles_one;
+std::vector<ClippedTriangle> sat_triangles_two;
+
+void clip_mesh_to_box(const Mesh& mesh, const Motion& motion, const Box& overlap_box, std::vector<ClippedTriangle>& clipped_triangles)
+{
+	Transform transform;
+	transform.translate(motion.position);
+	transform.rotate(motion.angle);
+	transform.scale(motion.scale);
+
+	sat_world_vertices.resize(mesh.vertices.size());
+	for (size_t i = 0; i < mesh.vertices.size(); i++) {
+		const vec3 world_position = transform.mat * vec3(mesh.vertices[i].position.x, mesh.vertices[i].position.y, 1.0f);
+		sat_world_vertices[i] = vec2(world_position.x, world_position.y);
+	}
+
+	clipped_triangles.clear();
+	const std::vector<uint16_t>& indices = mesh.vertex_indices;
+	for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+		ClippedTriangle triangle;
+		for (size_t corner = 0; corner < 3; corner++) {
+			const vec2& point = sat_world_vertices[indices[i + corner]];
+			if (isPointInBox(point, overlap_box)) {
+				triangle.points[triangle.point_count++] = point;
+			}
+		}
+		if (triangle.point_count == 0) {
+			continue;
+		}
+		triangle.min_corner = triangle.points[0];
+		triangle.max_corner = triangle.points[0];
+		for (int corner = 1; corner < triangle.point_count; corner++) {
+			triangle.min_corner = min(triangle.min_corner, triangle.points[corner]);
+			triangle.max_corner = max(triangle.max_corner, triangle.points[corner]);
+		}
+
+		for (int edge_start = 0; edge_start < triangle.point_count; edge_start++) {
+			const vec2 edge = triangle.points[(edge_start + 1) % triangle.point_count] - triangle.points[edge_start];
+			// A zero-length edge has no normal and can never separate the shapes.
+			if (edge.x == 0.f && edge.y == 0.f) {
+				continue;
+			}
+			const vec2 axis = normalize(vec2(-edge.y, edge.x));
+			bool is_parallel = false;
+			for (int k = 0; k < triangle.axis_count; k++) {
+				const float cross_product = axis.x * triangle.axes[k].y - axis.y * triangle.axes[k].x;
+				if (std::abs(cross_product) < 0.0000001f) {
+					is_parallel = true;
+					break;
+				}
+			}
+			if (!is_parallel) {
+				triangle.axes[triangle.axis_count++] = axis;
+			}
+		}
+		clipped_triangles.push_back(triangle);
+	}
+}
+
+//projection reference https://dyn4j.org/2010/01/sat/
+void project_onto_axis(const ClippedTriangle& triangle, const vec2& axis, float& min_projection, float& max_projection)
+{
+	min_projection = dot(triangle.points[0], axis);
+	max_projection = min_projection;
+	for (int i = 1; i < triangle.point_count; i++) {
+		const float projection = dot(triangle.points[i], axis);
+		min_projection = std::min(min_projection, projection);
+		max_projection = std::max(max_projection, projection);
+	}
+}
+
+bool overlap_on_axes(const ClippedTriangle& first, const ClippedTriangle& second, const ClippedTriangle& axis_source)
+{
+	for (int i = 0; i < axis_source.axis_count; i++) {
+		float first_min, first_max, second_min, second_max;
+		project_onto_axis(first, axis_source.axes[i], first_min, first_max);
+		project_onto_axis(second, axis_source.axes[i], second_min, second_max);
+		if (first_max < second_min || second_max < first_min) {
+			return false;
+		}
+	}
+	return true;
+}
+
+}
 
 // Returns the local bounding coordinates scaled by the current size of the entity
 vec2 get_bounding_box(const Motion& motion)
@@ -437,63 +587,95 @@ void PhysicsSystem::step(float elapsed_ms)
 	//float alphaFactor = 1.0f - bloodLossPercentage / 100.0f;
 	//render_Screen(alphaFactor);
 
-	// Check for collisions between all moving entities
+	detect_collisions();
+}
 
-	//grid.clearAllCells();
-	//
-	//for (const Entity& entity : registry.mesh_collision.entities) {
-	//	if (registry.motions.has(entity)) {
-	//		Motion& motion = registry.motions.get(entity);
-	//		grid.addEntity(entity, motion);
-	//	}
-	//}
+// Uniform-grid broad phase. Only pairs that share a cell and whose layers can
+// interact reach collides(); they are evaluated in the same (i, j) order as a
+// full all-pairs scan of registry.mesh_collision so event order is unchanged.
+void PhysicsSystem::detect_collisions()
+{
+	const int grid_columns = static_cast<int>(std::ceil((window_width_px + 2.f * COLLISION_GRID_MARGIN) / COLLISION_CELL_SIZE));
+	const int grid_rows = static_cast<int>(std::ceil((window_height_px + 2.f * COLLISION_GRID_MARGIN) / COLLISION_CELL_SIZE));
+	collision_cells.resize(static_cast<size_t>(grid_columns) * grid_rows);
+	for (std::vector<uint32_t>& cell : collision_cells) {
+		cell.clear();
+	}
+	collision_proxies.clear();
+	candidate_pairs.clear();
 
-	// Collision check with grid optimization
-	//for (const Entity& entity_i : registry.mesh_collision.entities) {
-	//	if (registry.motions.has(entity_i)) {
-	//		/*Motion& motion_i = registry.motions.get(entity_i);
-	//		Grid grid = *registry.grid;
-	//		grid.getNearbyEntities(entity_i, motion_i);*/
-	//		//auto nearbyEntities = grid.getNearbyEntities(entity_i, motion_i);
-	//		/*for (const Entity& entity_j : nearbyEntities) {
-	//			if (entity_i == entity_j) continue;
-	//			if (registry.motions.has(entity_j)) {
-	//				Motion& motion_j = registry.motions.get(entity_j);
-	//				if (collides(entity_i, entity_j, motion_i, motion_j))
-	//				{
-	//					registry.collisions.emplace_with_duplicates(entity_i, entity_j);
-	//					registry.collisions.emplace_with_duplicates(entity_j, entity_i);
-	//				}
-	//			}
-	//		}*/
-	//	}
-	//}
+	auto to_cell = [](float coordinate, int cell_count) {
+		const float cell = std::floor((coordinate + COLLISION_GRID_MARGIN) / COLLISION_CELL_SIZE);
+		return static_cast<int>(glm::clamp(cell, 0.f, static_cast<float>(cell_count - 1)));
+	};
 
-	ComponentContainer<Mesh_collision>& mesh_Collision_container = registry.mesh_collision;
-	for (uint i = 0; i < mesh_Collision_container.entities.size(); i++)
-	{
-		Entity entity_i = mesh_Collision_container.entities[i];
-		if (registry.motions.has(entity_i)) {
-			Motion& motion_i = registry.motions.get(entity_i);
-			// note starting j at i+1 to compare all (i,j) pairs only once (and to not compare with itself)
-			for (uint j = i + 1; j < mesh_Collision_container.components.size(); j++)
-			{
-				Entity entity_j = mesh_Collision_container.entities[j];
-				if (registry.motions.has(entity_j)) {
-					Motion& motion_j = registry.motions.get(entity_j);
-					if (collides(entity_i, entity_j, motion_i, motion_j))
-					{
-						// Create a collisions event
-						// We are abusing the ECS system a bit in that we potentially insert muliple collisions for the same entity
-						registry.collisions.emplace_with_duplicates(entity_i, entity_j);
-						registry.collisions.emplace_with_duplicates(entity_j, entity_i);
+	for (const Entity& entity : registry.mesh_collision.entities) {
+		if (!registry.motions.has(entity)) {
+			continue;
+		}
+		const uint8_t layers = get_collision_layers(entity);
+		if (layers == 0) {
+			continue;
+		}
+		Motion& motion = registry.motions.get(entity);
+		// A square covering both the scaled bounding box and the scale.y
+		// radius used by minion separation.
+		const float half_extent = std::max(std::abs(motion.scale.x), std::abs(motion.scale.y)) / 2.f;
+		if (std::isnan(motion.position.x) || std::isnan(motion.position.y) || std::isnan(half_extent)) {
+			continue;
+		}
 
-					}
-				}
-
+		const CollisionProxy proxy{
+			entity,
+			&motion,
+			layers,
+			to_cell(motion.position.x - half_extent, grid_columns),
+			to_cell(motion.position.y - half_extent, grid_rows),
+			to_cell(motion.position.x + half_extent, grid_columns),
+			to_cell(motion.position.y + half_extent, grid_rows),
+		};
+		const uint32_t proxy_index = static_cast<uint32_t>(collision_proxies.size());
+		collision_proxies.push_back(proxy);
+		for (int cell_y = proxy.min_cell_y; cell_y <= proxy.max_cell_y; cell_y++) {
+			for (int cell_x = proxy.min_cell_x; cell_x <= proxy.max_cell_x; cell_x++) {
+				collision_cells[static_cast<size_t>(cell_y) * grid_columns + cell_x].push_back(proxy_index);
 			}
 		}
-		
+	}
+
+	for (int cell_y = 0; cell_y < grid_rows; cell_y++) {
+		for (int cell_x = 0; cell_x < grid_columns; cell_x++) {
+			const std::vector<uint32_t>& cell = collision_cells[static_cast<size_t>(cell_y) * grid_columns + cell_x];
+			for (size_t a = 0; a < cell.size(); a++) {
+				const CollisionProxy& first = collision_proxies[cell[a]];
+				for (size_t b = a + 1; b < cell.size(); b++) {
+					const CollisionProxy& second = collision_proxies[cell[b]];
+					// Pairs sharing several cells are only emitted from the
+					// cell holding the top-left corner of their overlap.
+					if (std::max(first.min_cell_x, second.min_cell_x) != cell_x
+						|| std::max(first.min_cell_y, second.min_cell_y) != cell_y) {
+						continue;
+					}
+					if (!layers_can_interact(first.layers, second.layers)) {
+						continue;
+					}
+					candidate_pairs.push_back((static_cast<uint64_t>(cell[a]) << 32) | cell[b]);
+				}
+			}
+		}
+	}
+
+	std::sort(candidate_pairs.begin(), candidate_pairs.end());
+	for (const uint64_t pair : candidate_pairs) {
+		CollisionProxy& first = collision_proxies[static_cast<size_t>(pair >> 32)];
+		CollisionProxy& second = collision_proxies[static_cast<size_t>(pair & 0xFFFFFFFFu)];
+		if (collides(first.entity, second.entity, *first.motion, *second.motion))
+		{
+			// Create a collisions event
+			// We are abusing the ECS system a bit in that we potentially insert muliple collisions for the same entity
+			registry.collisions.emplace_with_duplicates(first.entity, second.entity);
+			registry.collisions.emplace_with_duplicates(second.entity, first.entity);
+		}
 	}
 }
 
@@ -503,107 +685,34 @@ void PhysicsSystem::step(float elapsed_ms)
 
 
 
+// Triangle-vs-triangle SAT restricted to the corners inside the overlap box.
+// Each mesh is transformed once per call, and every triangle pair is tested
+// only against its own edge normals.
 bool checkMeshCollisionSAT(Mesh* mesh, const Motion& motion_one, Mesh* otherMesh, const Motion& motion_two, const Box overlapBox) {
-	std::vector<vec2> axes;
-	std::vector<vec2> shape;
-	std::vector<vec2> otherShape;
-	bool collision = false;
-	Transform transform_one;
-	Transform transform_two;
-	transform_one.translate(motion_one.position);
-	transform_one.rotate(motion_one.angle);
-	transform_one.scale(motion_one.scale);
-	transform_two.translate(motion_two.position);
-	transform_two.rotate(motion_two.angle);
-	transform_two.scale(motion_two.scale);
+	clip_mesh_to_box(*mesh, motion_one, overlapBox, sat_triangles_one);
+	if (sat_triangles_one.empty()) {
+		return false;
+	}
+	clip_mesh_to_box(*otherMesh, motion_two, overlapBox, sat_triangles_two);
 
-	for (size_t i = 0; i < mesh->vertex_indices.size(); i += 3) {
-		if (i + 2 >= mesh->vertex_indices.size()) {
-			continue;
-		}
-
-		shape.clear();
-		for (int j = 0; j < 3; j++) {
-			const ColoredVertex& v = mesh->vertices[mesh->vertex_indices[i + j]];
-			vec3 worldPos = transform_one.mat * vec3(v.position.x, v.position.y, 1.0f);
-			vec2 pos = vec2(worldPos.x, worldPos.y);
-			if (isPointInBox(pos, overlapBox)) {
-				shape.push_back(pos);
-			}
-		}
-
-		if (shape.empty()) {
-			continue;
-		}
-
-		axes.clear();
-		calculateMeshAxes(shape, axes);
-
-		for (size_t index = 0; index < otherMesh->vertex_indices.size(); index += 3) {
-			if (index + 2 >= otherMesh->vertex_indices.size()) {
+	for (const ClippedTriangle& triangle_one : sat_triangles_one) {
+		for (const ClippedTriangle& triangle_two : sat_triangles_two) {
+			if (bounds_rule_out_overlap(triangle_one, triangle_two)) {
 				continue;
 			}
-
-			otherShape.clear();
-			for (int j = 0; j < 3; j++) {
-				const ColoredVertex& v = otherMesh->vertices[otherMesh->vertex_indices[index + j]];
-				vec3 worldPos = transform_two.mat * vec3(v.position.x, v.position.y, 1.0f);
-				vec2 pos = vec2(worldPos.x, worldPos.y);
-				if (isPointInBox(pos, overlapBox)) {
-					otherShape.push_back(pos);
-				}
-			}
-
-			if (otherShape.empty()) {
-				continue;
-			}
-
-			calculateMeshAxes(otherShape, axes);
-
-			if (checkForCollision(shape, otherShape, axes)) {
+			if (overlap_on_axes(triangle_one, triangle_two, triangle_one)
+				&& overlap_on_axes(triangle_one, triangle_two, triangle_two)) {
 				return true;
 			}
 		}
 	}
-	return collision;
-}
-
-void calculateMeshAxes(const std::vector<vec2>& vertices, std::vector<vec2>& axes) {
-	for (size_t i = 0; i < vertices.size(); i++) {
-		vec2 edge = vertices[(i + 1) % vertices.size()] - vertices[i];
-		vec2 normal = normalize(vec2(-edge.y, edge.x));
-		if (!isParallel(axes, normal)) {
-			axes.push_back(normal);
-		}
-	}
-}
-
-bool checkForCollision(const std::vector<vec2>& shape1, const std::vector<vec2>& shape2, const std::vector<vec2>& axes) {
-	for (const vec2& axis : axes) {
-		std::pair<float, float> projection1 = projectOntoAxis(shape1, axis);
-		std::pair<float, float> projection2 = projectOntoAxis(shape2, axis);
-		if (!projectionsOverlap(projection1, projection2)) {
-			return false;
-		}
-	}
-	return true;
+	return false;
 }
 
 
 vec2 normalize(const vec2& v) {
 	float length = std::sqrt(v.x * v.x + v.y * v.y);
 	return { v.x / length, v.y / length };
-}
-
-
-bool isParallel(const std::vector<vec2>& axis, const vec2& edge) {
-	for (const auto& existing_axis : axis) {
-		float crossProduct = edge.x * existing_axis.y - edge.y * existing_axis.x;
-		if (std::abs(crossProduct) < 0.0000001) {
-			return true;
-		}
-	}
-	return false;
 }
 
 std::vector<vec2> getRectangleEdge(const Motion& motion, std::vector<vec2>& shape) {
@@ -624,21 +733,6 @@ std::vector<vec2> getRectangleEdge(const Motion& motion, std::vector<vec2>& shap
 	rectangle[2] = normalize(bottomLeft - bottomRight); // Bottom edge
 	rectangle[3] = normalize(topLeft - bottomLeft); // Left edge
 	return rectangle;
-}
-
-//projectOntoAxis function reference https://dyn4j.org/2010/01/sat/
-std::pair<float, float> projectOntoAxis(const std::vector<vec2>& shape, const vec2& axis) {
-	float minProj = dot(shape[0], axis);
-	float maxProj = minProj;
-	for (const auto& point : shape) {
-		float proj = dot(point, axis);
-		minProj = std::min(minProj, proj);
-		maxProj = std::max(maxProj, proj);
-	}
-	return { minProj, maxProj };
-}
-bool projectionsOverlap(const std::pair<float, float>& proj1, const std::pair<float, float>& proj2) {
-	return !(proj1.second < proj2.first || proj2.second < proj1.first);
 }
 
 Box calculate_overlap_area(const vec2& center1, const vec2& halfBB1, const vec2& center2, const vec2& halfBB2) {
