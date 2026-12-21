@@ -1,7 +1,10 @@
 #pragma once
 
 #include <array>
+#include <condition_variable>
 #include <map>
+#include <mutex>
+#include <thread>
 #include <utility>
 #include <iostream>
 #include "common.hpp"
@@ -421,6 +424,11 @@ public:
 	template <class T>
 	void bindVBOandIBO(GEOMETRY_BUFFER_ID gid, const std::vector<T>& vertices, const std::vector<uint16_t>& indices);
 
+	// Starts decoding every texture file on worker threads. Needs no OpenGL
+	// context; initializeGlTextures() starts it if it is not running yet.
+	void start_texture_decoding();
+
+	// Uploads the decoded textures in order as they become ready.
 	void initializeGlTextures();
 
 	void initializeGlEffects();
@@ -483,6 +491,22 @@ private:
 	                             
 	void handle_health_bar_rendering(const RenderRequest& render_request, GLuint program);
 
+
+	// Texture decoding shared between the worker threads and the GL thread.
+	struct DecodedTexture
+	{
+		unsigned char* pixels = nullptr;
+		ivec2 size = { 0, 0 };
+		vec3 average_color = vec3(1.f);
+		bool ready = false;
+	};
+	std::vector<DecodedTexture> decoded_textures;
+	std::vector<std::thread> texture_decode_threads;
+	std::mutex texture_decode_mutex;
+	std::condition_variable texture_decode_cv;
+	size_t next_texture_to_decode = 0;
+	size_t decoded_texture_bytes = 0;
+	void decode_textures_worker();
 
 	// Debugging FPS
 	void debug_fps(const mat3& projection);
