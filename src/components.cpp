@@ -7,13 +7,14 @@
 // stlib
 #include <iostream>
 #include <sstream>
+#include <unordered_map>
 
 Debug debugging;
 float death_timer_counter_ms = 2000;
 
 // Very, VERY simple OBJ loader from https://github.com/opengl-tutorials/ogl tutorial 7
 // (modified to also read vertex color and omit uv and normals)
-bool Mesh::loadFromOBJFile(std::string obj_path, std::vector<ColoredVertex>& out_vertices, std::vector<uint16_t>& out_vertex_indices, vec2& out_size)
+static bool parse_obj_file(const std::string& obj_path, std::vector<ColoredVertex>& out_vertices, std::vector<uint16_t>& out_vertex_indices, vec2& out_size)
 {
 	// disable warnings about fscanf and fopen on Windows
 #ifdef _MSC_VER
@@ -97,6 +98,35 @@ bool Mesh::loadFromOBJFile(std::string obj_path, std::vector<ColoredVertex>& out
 	for (ColoredVertex& pos : out_vertices)
 		pos.position = ((pos.position - min_position) / size3d) - vec3(0.5f, 0.5f, 0.5f);
 
+	return true;
+}
+
+namespace {
+struct ParsedObjFile
+{
+	std::vector<ColoredVertex> vertices;
+	std::vector<uint16_t> vertex_indices;
+	vec2 size;
+};
+}
+
+// The physics and render systems request several of the same files, so each
+// file is parsed once and later requests are served from memory.
+bool Mesh::loadFromOBJFile(std::string obj_path, std::vector<ColoredVertex>& out_vertices, std::vector<uint16_t>& out_vertex_indices, vec2& out_size)
+{
+	static std::unordered_map<std::string, ParsedObjFile> parsed_files;
+	auto parsed = parsed_files.find(obj_path);
+	if (parsed == parsed_files.end()) {
+		ParsedObjFile file;
+		if (!parse_obj_file(obj_path, file.vertices, file.vertex_indices, file.size)) {
+			return false;
+		}
+		parsed = parsed_files.emplace(obj_path, std::move(file)).first;
+	}
+
+	out_vertices.insert(out_vertices.end(), parsed->second.vertices.begin(), parsed->second.vertices.end());
+	out_vertex_indices.insert(out_vertex_indices.end(), parsed->second.vertex_indices.begin(), parsed->second.vertex_indices.end());
+	out_size = parsed->second.size;
 	return true;
 }
 
