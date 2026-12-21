@@ -115,32 +115,119 @@ static vec3 compute_average_opaque_color(const stbi_uc* data, int width, int hei
 	);
 }
 
+// Decoded pixels waiting for upload are capped so that decoding ahead of the
+// GL thread cannot hold every texture (~0.5 GB of RGBA) in memory at once.
+static constexpr size_t MAX_DECODED_TEXTURE_BYTES = 256u * 1024u * 1024u;
+static constexpr unsigned MAX_TEXTURE_DECODE_THREADS = 8;
+
+void RenderSystem::start_texture_decoding()
+{
+	if (!texture_decode_threads.empty() || !decoded_textures.empty()) {
+		return;
+	}
+	decoded_textures.assign(texture_paths.size(), DecodedTexture());
+	next_texture_to_decode = 0;
+	decoded_texture_bytes = 0;
+	texture_decode_cancelled = false;
+
+	const unsigned hardware_threads = std::thread::hardware_concurrency();
+	const unsigned worker_count = std::max(1u, std::min(MAX_TEXTURE_DECODE_THREADS, hardware_threads > 1 ? hardware_threads - 1 : 1u));
+	for (unsigned i = 0; i < worker_count; i++) {
+		texture_decode_threads.emplace_back(&RenderSystem::decode_textures_worker, this);
+	}
+}
+
+// Textures are claimed in index order, so the texture the GL thread is waiting
+// for has always been claimed and the byte cap cannot deadlock the upload.
+void RenderSystem::decode_textures_worker()
+{
+	for (;;) {
+		size_t index;
+		{
+			std::unique_lock<std::mutex> lock(texture_decode_mutex);
+			texture_decode_cv.wait(lock, [this] {
+				return texture_decode_cancelled || next_texture_to_decode >= texture_paths.size() || decoded_texture_bytes < MAX_DECODED_TEXTURE_BYTES;
+			});
+			if (texture_decode_cancelled || next_texture_to_decode >= texture_paths.size()) {
+				return;
+			}
+			index = next_texture_to_decode++;
+		}
+
+		DecodedTexture decoded;
+		decoded.pixels = stbi_load(texture_paths[index].c_str(), &decoded.size.x, &decoded.size.y, NULL, 4);
+		decoded.average_color = compute_average_opaque_color(decoded.pixels, decoded.size.x, decoded.size.y);
+		decoded.ready = true;
+		{
+			std::lock_guard<std::mutex> lock(texture_decode_mutex);
+			if (decoded.pixels != NULL) {
+				decoded_texture_bytes += static_cast<size_t>(decoded.size.x) * decoded.size.y * 4;
+			}
+			decoded_textures[index] = decoded;
+		}
+		texture_decode_cv.notify_all();
+	}
+}
+
+void RenderSystem::stop_texture_decoding()
+{
+	{
+		std::lock_guard<std::mutex> lock(texture_decode_mutex);
+		texture_decode_cancelled = true;
+	}
+	texture_decode_cv.notify_all();
+	for (std::thread& thread : texture_decode_threads) {
+		thread.join();
+	}
+	texture_decode_threads.clear();
+	for (DecodedTexture& decoded : decoded_textures) {
+		stbi_image_free(decoded.pixels);
+	}
+	decoded_textures.clear();
+	decoded_textures.shrink_to_fit();
+	decoded_texture_bytes = 0;
+}
+
 void RenderSystem::initializeGlTextures()
 {
+	start_texture_decoding();
     glGenTextures((GLsizei)texture_gl_handles.size(), texture_gl_handles.data());
 
     for(uint i = 0; i < texture_paths.size(); i++)
     {
-		const std::string& path = texture_paths[i];
-		ivec2& dimensions = texture_dimensions[i];
-
-		stbi_uc* data;
-		data = stbi_load(path.c_str(), &dimensions.x, &dimensions.y, NULL, 4);
-
-		if (data == NULL)
+		DecodedTexture decoded;
 		{
-			const std::string message = "Could not load the file " + path + ".";
+			std::unique_lock<std::mutex> lock(texture_decode_mutex);
+			texture_decode_cv.wait(lock, [this, i] { return decoded_textures[i].ready; });
+			decoded = decoded_textures[i];
+		}
+
+		if (decoded.pixels == NULL)
+		{
+			const std::string message = "Could not load the file " + texture_paths[i] + ".";
 			fprintf(stderr, "%s", message.c_str());
 			assert(false);
 		}
-		texture_average_colors[i] = compute_average_opaque_color(data, dimensions.x, dimensions.y);
+		texture_dimensions[i] = decoded.size;
+		texture_average_colors[i] = decoded.average_color;
 		glBindTexture(GL_TEXTURE_2D, texture_gl_handles[i]);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, dimensions.x, dimensions.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, decoded.size.x, decoded.size.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, decoded.pixels);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		gl_has_errors();
-		stbi_image_free(data);
+		stbi_image_free(decoded.pixels);
+
+		{
+			std::lock_guard<std::mutex> lock(texture_decode_mutex);
+			if (decoded.pixels != NULL) {
+				decoded_texture_bytes -= static_cast<size_t>(decoded.size.x) * decoded.size.y * 4;
+			}
+			decoded_textures[i].pixels = nullptr;
+		}
+		texture_decode_cv.notify_all();
     }
+
+	stop_texture_decoding();
 	gl_has_errors();
 }
 
@@ -158,7 +245,7 @@ void RenderSystem::initializeGlEffects()
 
 // One could merge the following two functions as a template function...
 template <class T>
-void RenderSystem::bindVBOandIBO(GEOMETRY_BUFFER_ID gid, std::vector<T> vertices, std::vector<uint16_t> indices)
+void RenderSystem::bindVBOandIBO(GEOMETRY_BUFFER_ID gid, const std::vector<T>& vertices, const std::vector<uint16_t>& indices)
 {
 	glBindBuffer(GL_ARRAY_BUFFER, vertex_buffers[(uint)gid]);
 	glBufferData(GL_ARRAY_BUFFER,
@@ -321,6 +408,8 @@ void RenderSystem::initializeParticleSystem()
 
 RenderSystem::~RenderSystem()
 {
+	stop_texture_decoding();
+
 	// Don't need to free gl resources since they last for as long as the program,
 	// but it's polite to clean after yourself.
 	glDeleteBuffers((GLsizei)vertex_buffers.size(), vertex_buffers.data());

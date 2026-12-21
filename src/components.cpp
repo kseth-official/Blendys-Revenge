@@ -7,13 +7,14 @@
 // stlib
 #include <iostream>
 #include <sstream>
+#include <unordered_map>
 
 Debug debugging;
 float death_timer_counter_ms = 2000;
 
 // Very, VERY simple OBJ loader from https://github.com/opengl-tutorials/ogl tutorial 7
 // (modified to also read vertex color and omit uv and normals)
-bool Mesh::loadFromOBJFile(std::string obj_path, std::vector<ColoredVertex>& out_vertices, std::vector<uint16_t>& out_vertex_indices, vec2& out_size)
+static bool parse_obj_file(const std::string& obj_path, std::vector<ColoredVertex>& out_vertices, std::vector<uint16_t>& out_vertex_indices, vec2& out_size)
 {
 	// disable warnings about fscanf and fopen on Windows
 #ifdef _MSC_VER
@@ -21,10 +22,8 @@ bool Mesh::loadFromOBJFile(std::string obj_path, std::vector<ColoredVertex>& out
 #endif
 
 	printf("Loading OBJ file %s...\n", obj_path.c_str());
-	// Note, normal and UV indices are not loaded/used, but code is commented to do so
-	std::vector<uint16_t> out_uv_indices, out_normal_indices;
-	std::vector<glm::vec2> out_uvs;
-	std::vector<glm::vec3> out_normals;
+	// UVs and normals are not used: "vt"/"vn" lines are skipped and face
+	// uv/normal indices are read with %*d and discarded.
 
 	FILE* file = fopen(obj_path.c_str(), "r");
 	if (file == NULL) {
@@ -48,30 +47,18 @@ bool Mesh::loadFromOBJFile(std::string obj_path, std::vector<ColoredVertex>& out
 				vertex.color = { 1,1,1 };
 			out_vertices.push_back(vertex);
 		}
-		else if (strcmp(lineHeader, "vt") == 0) {
-			glm::vec2 uv;
-			fscanf(file, "%f %f\n", &uv.x, &uv.y);
-			uv.y = -uv.y; // Invert V coordinate since we will only use DDS texture, which are inverted. Remove if you want to use TGA or BMP loaders.
-			out_uvs.push_back(uv);
-		}
-		else if (strcmp(lineHeader, "vn") == 0) {
-			glm::vec3 normal;
-			fscanf(file, "%f %f %f\n", &normal.x, &normal.y, &normal.z);
-			out_normals.push_back(normal);
-		}
 		else if (strcmp(lineHeader, "f") == 0) {
-			std::string vertex1, vertex2, vertex3;
-			unsigned int vertexIndex[3], normalIndex[3], uvIndex[3];
+			unsigned int vertexIndex[3];
 
 			int matches = fscanf(file, "%d %d %d\n", &vertexIndex[0], &vertexIndex[1], &vertexIndex[2]);
 			if (matches == 1) // try again
 			{
 				// Note first vertex index is already consumed by the first fscanf call (match ==1) since it aborts on the first error
-				matches = fscanf(file, "//%d %d//%d %d//%d\n", &normalIndex[0], &vertexIndex[1], &normalIndex[1], &vertexIndex[2], &normalIndex[2]);
-				if (matches != 5) // try again
+				matches = fscanf(file, "//%*d %d//%*d %d//%*d\n", &vertexIndex[1], &vertexIndex[2]);
+				if (matches != 2) // try again
 				{
-					matches = fscanf(file, "%d/%d %d/%d/%d %d/%d/%d\n", &uvIndex[0], &normalIndex[0], &vertexIndex[1], &uvIndex[1], &normalIndex[1], &vertexIndex[2], &uvIndex[2], &normalIndex[2]);
-					if (matches != 8)
+					matches = fscanf(file, "%*d/%*d %d/%*d/%*d %d/%*d/%*d\n", &vertexIndex[1], &vertexIndex[2]);
+					if (matches != 2)
 					{
 						printf("File can't be read by our simple parser :-( Try exporting with other options\n");
 						fclose(file);
@@ -84,12 +71,6 @@ bool Mesh::loadFromOBJFile(std::string obj_path, std::vector<ColoredVertex>& out
 			out_vertex_indices.push_back((uint16_t)vertexIndex[0] - 1);
 			out_vertex_indices.push_back((uint16_t)vertexIndex[1] - 1);
 			out_vertex_indices.push_back((uint16_t)vertexIndex[2] - 1);
-			//out_uv_indices.push_back(uvIndex[0] - 1);
-			//out_uv_indices.push_back(uvIndex[1] - 1);
-			//out_uv_indices.push_back(uvIndex[2] - 1);
-			out_normal_indices.push_back((uint16_t)normalIndex[0] - 1);
-			out_normal_indices.push_back((uint16_t)normalIndex[1] - 1);
-			out_normal_indices.push_back((uint16_t)normalIndex[2] - 1);
 		}
 		else {
 			// Probably a comment, eat up the rest of the line
@@ -117,6 +98,35 @@ bool Mesh::loadFromOBJFile(std::string obj_path, std::vector<ColoredVertex>& out
 	for (ColoredVertex& pos : out_vertices)
 		pos.position = ((pos.position - min_position) / size3d) - vec3(0.5f, 0.5f, 0.5f);
 
+	return true;
+}
+
+namespace {
+struct ParsedObjFile
+{
+	std::vector<ColoredVertex> vertices;
+	std::vector<uint16_t> vertex_indices;
+	vec2 size;
+};
+}
+
+// The physics and render systems request several of the same files, so each
+// file is parsed once and later requests are served from memory.
+bool Mesh::loadFromOBJFile(std::string obj_path, std::vector<ColoredVertex>& out_vertices, std::vector<uint16_t>& out_vertex_indices, vec2& out_size)
+{
+	static std::unordered_map<std::string, ParsedObjFile> parsed_files;
+	auto parsed = parsed_files.find(obj_path);
+	if (parsed == parsed_files.end()) {
+		ParsedObjFile file;
+		if (!parse_obj_file(obj_path, file.vertices, file.vertex_indices, file.size)) {
+			return false;
+		}
+		parsed = parsed_files.emplace(obj_path, std::move(file)).first;
+	}
+
+	out_vertices.insert(out_vertices.end(), parsed->second.vertices.begin(), parsed->second.vertices.end());
+	out_vertex_indices.insert(out_vertex_indices.end(), parsed->second.vertex_indices.begin(), parsed->second.vertex_indices.end());
+	out_size = parsed->second.size;
 	return true;
 }
 
