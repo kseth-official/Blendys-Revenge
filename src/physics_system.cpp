@@ -1,6 +1,9 @@
 // internal
 #include "physics_system.hpp"
 #include "world_init.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <iostream>
 #include <vector>
 
@@ -10,17 +13,105 @@ std::unordered_map<Direction, Mesh> PhysicsSystem::loaded_blendy_meshes;
 std::unordered_map<Direction, Mesh> PhysicsSystem::loaded_minion_meshes;
 std::unordered_map<Direction, Mesh> PhysicsSystem::loaded_boss_meshes;
 
-bool isParallel(const std::vector<vec2>&, const vec2&);
-std::pair<float, float> projectOntoAxis(const std::vector<vec2>&, const vec2&);
-bool projectionsOverlap(const std::pair<float, float>&, const std::pair<float, float>&);
 bool checkMeshCollisionSAT(Mesh*, const Motion&, Mesh*, const Motion&, const Box);
 std::vector<vec2> getRectangleEdge(const Motion&, std::vector<vec2>&);
 Box calculate_overlap_area(const vec2&, const vec2&, const vec2&, const vec2&);
 bool isPointInBox(const vec2&, const Box&);
-void calculateMeshAxes(const std::vector<vec2>& vertices, std::vector<vec2>& axes);
-bool checkForCollision(const std::vector<vec2>& shape1, const std::vector<vec2>& shape2, const std::vector<vec2>& axes);
 Mesh* getMeshForEntity(const Entity& entity);
 //extern Grid grid;
+
+namespace {
+
+// A mesh triangle reduced to the corners inside the overlap box, with the
+// edge normals used as separating axes.
+struct ClippedTriangle
+{
+	std::array<vec2, 3> points;
+	std::array<vec2, 3> axes;
+	int point_count = 0;
+	int axis_count = 0;
+};
+
+std::vector<vec2> sat_world_vertices;
+std::vector<ClippedTriangle> sat_triangles_one;
+std::vector<ClippedTriangle> sat_triangles_two;
+
+void clip_mesh_to_box(const Mesh& mesh, const Motion& motion, const Box& overlap_box, std::vector<ClippedTriangle>& clipped_triangles)
+{
+	Transform transform;
+	transform.translate(motion.position);
+	transform.rotate(motion.angle);
+	transform.scale(motion.scale);
+
+	sat_world_vertices.resize(mesh.vertices.size());
+	for (size_t i = 0; i < mesh.vertices.size(); i++) {
+		const vec3 world_position = transform.mat * vec3(mesh.vertices[i].position.x, mesh.vertices[i].position.y, 1.0f);
+		sat_world_vertices[i] = vec2(world_position.x, world_position.y);
+	}
+
+	clipped_triangles.clear();
+	const std::vector<uint16_t>& indices = mesh.vertex_indices;
+	for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+		ClippedTriangle triangle;
+		for (size_t corner = 0; corner < 3; corner++) {
+			const vec2& point = sat_world_vertices[indices[i + corner]];
+			if (isPointInBox(point, overlap_box)) {
+				triangle.points[triangle.point_count++] = point;
+			}
+		}
+		if (triangle.point_count == 0) {
+			continue;
+		}
+
+		for (int edge_start = 0; edge_start < triangle.point_count; edge_start++) {
+			const vec2 edge = triangle.points[(edge_start + 1) % triangle.point_count] - triangle.points[edge_start];
+			// A zero-length edge has no normal and can never separate the shapes.
+			if (edge.x == 0.f && edge.y == 0.f) {
+				continue;
+			}
+			const vec2 axis = normalize(vec2(-edge.y, edge.x));
+			bool is_parallel = false;
+			for (int k = 0; k < triangle.axis_count; k++) {
+				const float cross_product = axis.x * triangle.axes[k].y - axis.y * triangle.axes[k].x;
+				if (std::abs(cross_product) < 0.0000001f) {
+					is_parallel = true;
+					break;
+				}
+			}
+			if (!is_parallel) {
+				triangle.axes[triangle.axis_count++] = axis;
+			}
+		}
+		clipped_triangles.push_back(triangle);
+	}
+}
+
+//projection reference https://dyn4j.org/2010/01/sat/
+void project_onto_axis(const ClippedTriangle& triangle, const vec2& axis, float& min_projection, float& max_projection)
+{
+	min_projection = dot(triangle.points[0], axis);
+	max_projection = min_projection;
+	for (int i = 1; i < triangle.point_count; i++) {
+		const float projection = dot(triangle.points[i], axis);
+		min_projection = std::min(min_projection, projection);
+		max_projection = std::max(max_projection, projection);
+	}
+}
+
+bool overlap_on_axes(const ClippedTriangle& first, const ClippedTriangle& second, const ClippedTriangle& axis_source)
+{
+	for (int i = 0; i < axis_source.axis_count; i++) {
+		float first_min, first_max, second_min, second_max;
+		project_onto_axis(first, axis_source.axes[i], first_min, first_max);
+		project_onto_axis(second, axis_source.axes[i], second_min, second_max);
+		if (first_max < second_min || second_max < first_min) {
+			return false;
+		}
+	}
+	return true;
+}
+
+}
 
 // Returns the local bounding coordinates scaled by the current size of the entity
 vec2 get_bounding_box(const Motion& motion)
@@ -503,110 +594,31 @@ void PhysicsSystem::step(float elapsed_ms)
 
 
 
+// Triangle-vs-triangle SAT restricted to the corners inside the overlap box.
+// Each mesh is transformed once per call, and every triangle pair is tested
+// only against its own edge normals.
 bool checkMeshCollisionSAT(Mesh* mesh, const Motion& motion_one, Mesh* otherMesh, const Motion& motion_two, const Box overlapBox) {
-	std::vector<vec2> axes;
-	std::vector<vec2> shape;
-	std::vector<vec2> otherShape;
-	bool collision = false;
-	Transform transform_one;
-	Transform transform_two;
-	transform_one.translate(motion_one.position);
-	transform_one.rotate(motion_one.angle);
-	transform_one.scale(motion_one.scale);
-	transform_two.translate(motion_two.position);
-	transform_two.rotate(motion_two.angle);
-	transform_two.scale(motion_two.scale);
+	clip_mesh_to_box(*mesh, motion_one, overlapBox, sat_triangles_one);
+	if (sat_triangles_one.empty()) {
+		return false;
+	}
+	clip_mesh_to_box(*otherMesh, motion_two, overlapBox, sat_triangles_two);
 
-	for (size_t i = 0; i < mesh->vertex_indices.size(); i += 3) {
-		if (i + 2 >= mesh->vertex_indices.size()) {
-			continue;
-		}
-
-		shape.clear();
-		for (int j = 0; j < 3; j++) {
-			const ColoredVertex& v = mesh->vertices[mesh->vertex_indices[i + j]];
-			vec3 worldPos = transform_one.mat * vec3(v.position.x, v.position.y, 1.0f);
-			vec2 pos = vec2(worldPos.x, worldPos.y);
-			if (isPointInBox(pos, overlapBox)) {
-				shape.push_back(pos);
-			}
-		}
-
-		if (shape.empty()) {
-			continue;
-		}
-
-		axes.clear();
-		calculateMeshAxes(shape, axes);
-		const size_t shape_axis_count = axes.size();
-
-		for (size_t index = 0; index < otherMesh->vertex_indices.size(); index += 3) {
-			if (index + 2 >= otherMesh->vertex_indices.size()) {
-				continue;
-			}
-
-			otherShape.clear();
-			for (int j = 0; j < 3; j++) {
-				const ColoredVertex& v = otherMesh->vertices[otherMesh->vertex_indices[index + j]];
-				vec3 worldPos = transform_two.mat * vec3(v.position.x, v.position.y, 1.0f);
-				vec2 pos = vec2(worldPos.x, worldPos.y);
-				if (isPointInBox(pos, overlapBox)) {
-					otherShape.push_back(pos);
-				}
-			}
-
-			if (otherShape.empty()) {
-				continue;
-			}
-
-			// Each triangle pair is tested against its own edge normals only.
-			axes.resize(shape_axis_count);
-			calculateMeshAxes(otherShape, axes);
-
-			if (checkForCollision(shape, otherShape, axes)) {
+	for (const ClippedTriangle& triangle_one : sat_triangles_one) {
+		for (const ClippedTriangle& triangle_two : sat_triangles_two) {
+			if (overlap_on_axes(triangle_one, triangle_two, triangle_one)
+				&& overlap_on_axes(triangle_one, triangle_two, triangle_two)) {
 				return true;
 			}
 		}
 	}
-	return collision;
-}
-
-void calculateMeshAxes(const std::vector<vec2>& vertices, std::vector<vec2>& axes) {
-	for (size_t i = 0; i < vertices.size(); i++) {
-		vec2 edge = vertices[(i + 1) % vertices.size()] - vertices[i];
-		vec2 normal = normalize(vec2(-edge.y, edge.x));
-		if (!isParallel(axes, normal)) {
-			axes.push_back(normal);
-		}
-	}
-}
-
-bool checkForCollision(const std::vector<vec2>& shape1, const std::vector<vec2>& shape2, const std::vector<vec2>& axes) {
-	for (const vec2& axis : axes) {
-		std::pair<float, float> projection1 = projectOntoAxis(shape1, axis);
-		std::pair<float, float> projection2 = projectOntoAxis(shape2, axis);
-		if (!projectionsOverlap(projection1, projection2)) {
-			return false;
-		}
-	}
-	return true;
+	return false;
 }
 
 
 vec2 normalize(const vec2& v) {
 	float length = std::sqrt(v.x * v.x + v.y * v.y);
 	return { v.x / length, v.y / length };
-}
-
-
-bool isParallel(const std::vector<vec2>& axis, const vec2& edge) {
-	for (const auto& existing_axis : axis) {
-		float crossProduct = edge.x * existing_axis.y - edge.y * existing_axis.x;
-		if (std::abs(crossProduct) < 0.0000001) {
-			return true;
-		}
-	}
-	return false;
 }
 
 std::vector<vec2> getRectangleEdge(const Motion& motion, std::vector<vec2>& shape) {
@@ -627,21 +639,6 @@ std::vector<vec2> getRectangleEdge(const Motion& motion, std::vector<vec2>& shap
 	rectangle[2] = normalize(bottomLeft - bottomRight); // Bottom edge
 	rectangle[3] = normalize(topLeft - bottomLeft); // Left edge
 	return rectangle;
-}
-
-//projectOntoAxis function reference https://dyn4j.org/2010/01/sat/
-std::pair<float, float> projectOntoAxis(const std::vector<vec2>& shape, const vec2& axis) {
-	float minProj = dot(shape[0], axis);
-	float maxProj = minProj;
-	for (const auto& point : shape) {
-		float proj = dot(point, axis);
-		minProj = std::min(minProj, proj);
-		maxProj = std::max(maxProj, proj);
-	}
-	return { minProj, maxProj };
-}
-bool projectionsOverlap(const std::pair<float, float>& proj1, const std::pair<float, float>& proj2) {
-	return !(proj1.second < proj2.first || proj2.second < proj1.first);
 }
 
 Box calculate_overlap_area(const vec2& center1, const vec2& halfBB1, const vec2& center2, const vec2& halfBB2) {
