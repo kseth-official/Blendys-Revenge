@@ -16,6 +16,8 @@ public:
 	ComponentContainer<Collision> collisions;
 	ComponentContainer<Player> players;
 	ComponentContainer<Mesh*> meshPtrs;
+	// Mesh used for SAT collision tests; players and minions use their directional meshes instead.
+	ComponentContainer<Mesh*> collisionMeshes;
 	ComponentContainer<RenderRequest> renderRequests;
 	ComponentContainer<ScreenState> screenStates;
 	ComponentContainer<Minion> minions;
@@ -46,10 +48,7 @@ public:
 	ComponentContainer<SplitShooter> splitShooters;
 	ComponentContainer<Loot> loots;
 	ComponentContainer<Boss> boss;
-	ComponentContainer<Entity> Entity_to_Bullet_Mesh_Entity;
 	ComponentContainer<Shield>shields;
-	ComponentContainer<Entity> Entity_Mesh_Entity;
-	ComponentContainer<Mesh_entity> Mesh_entity;
 	ComponentContainer<Cursor> cursor;
 	ComponentContainer<ToolTip> tooltip;
   
@@ -69,6 +68,7 @@ public:
 		registry_list.push_back(&collisions);
 		registry_list.push_back(&players);
 		registry_list.push_back(&meshPtrs);
+		registry_list.push_back(&collisionMeshes);
 		registry_list.push_back(&renderRequests);
 		registry_list.push_back(&screenStates);
 		registry_list.push_back(&minions);
@@ -96,7 +96,6 @@ public:
 		registry_list.push_back(&loots);
 		registry_list.push_back(&boss);
 		registry_list.push_back(&protections);
-		registry_list.push_back(&Mesh_entity);
 		registry_list.push_back(&particleEmitters);
 	}
 

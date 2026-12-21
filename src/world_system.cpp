@@ -1092,7 +1092,6 @@ void WorldSystem::hit_enemy(const Entity& target, const int& damage) {
 		/*if (registry.loots.has(target)) {
 			create_shield_powerup(renderer, registry.motions.get(target).position, SHIELD_POWERUP_BOUNDS);
 		}*/
-		registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(target));
 		registry.remove_all_components_of(target);
 	} else {
 		Mix_PlayChannel(-1, minion_hurt, 0);
@@ -1120,7 +1119,6 @@ void WorldSystem::handle_collisions() {
 				int damage = registry.minions.get(entity_other).damage;
 				hit_player(damage);
 				if (!registry.boss.has(entity_other)) {
-					registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity_other));
 					registry.remove_all_components_of(entity_other);
 				}
 			}
@@ -1128,7 +1126,6 @@ void WorldSystem::handle_collisions() {
 				if (!registry.bullets.get(entity_other).friendly) {
 					int damage = registry.bullets.get(entity_other).damage;
 					spawn_bullet_explosion(entity_other);
-					registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity_other));
 					registry.remove_all_components_of(entity_other);
 					hit_player(damage);
 				}
@@ -1141,7 +1138,6 @@ void WorldSystem::handle_collisions() {
 					blendy.health = blendy.max_health;
 					update_health_bar();
 					Mix_PlayChannel(-1, powerup_pickup_battery, 0);
-					registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity_other));
 					registry.remove_all_components_of(entity_other);
 				}
 				else if (powerup.type == PowerupType::PROTEIN) {
@@ -1237,7 +1233,6 @@ void WorldSystem::handle_collisions() {
 				const int damage = bullet.damage;
 				spawn_bullet_explosion(entity);
 				hit_enemy(entity_other, damage);
-				registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity));
 				registry.remove_all_components_of(entity);
 			}
 		}

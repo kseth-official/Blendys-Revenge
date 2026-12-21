@@ -156,7 +156,7 @@ Entity createBullet(RenderSystem* renderer, vec2 pos, vec2 velocity, float angle
 	motion.scale = vec2(100.0f, 100.0f);
 	registry.bullets.emplace(entity);
 
-	create_mesh(renderer, pos, velocity, { 0.4 * motion.scale.x, 0.8 * motion.scale.y }, angle, entity, TEXTURE_ASSET_ID::BULLET, TEXTURE_ASSET_ID::BULLET_NM, GEOMETRY_BUFFER_ID::BULLET, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BULLET);
 	registry.renderRequests.insert(
 		entity,
 		{ TEXTURE_ASSET_ID::BULLET,
@@ -319,7 +319,7 @@ Entity create_minion(RenderSystem* renderer, const vec2& position, const vec2& b
 	motion.position = position;
 	// Setting initial values, scale is negative to make it face the opposite way
 	motion.scale = vec2({ -bounds.x, bounds.y });
-	create_mesh(renderer, motion.position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::MINION);
 
 	// Create and (empty) Minion component to be able to refer to all minions
 	registry.minions.emplace(entity);
@@ -354,7 +354,7 @@ Entity create_giant(RenderSystem* renderer, const vec2& position, const vec2& bo
 	minion.health = score / 7;
 	minion.max_health = score / 7;
 	minion.speed = 50;
-	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::MINION);
 	registry.loots.emplace(entity);
 	registry.giants.emplace(entity);
 	registry.renderRequests.insert(
@@ -388,7 +388,7 @@ Entity create_battery_powerup(RenderSystem* renderer, const vec2& position, cons
 	// Setting initial values, scale is negative to make it face the opposite way
 	motion.scale = vec2({ -bounds.x, bounds.y });
 
-	create_mesh(renderer, motion.position, motion.scale, 50.f, entity, TEXTURE_ASSET_ID::BATTERY_POWERUP, TEXTURE_ASSET_ID::TEXTURE_COUNT, GEOMETRY_BUFFER_ID::BATTERY, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BATTERY);
 	// Create and (empty) powerup component to be able to refer to all minions
 	auto& powerup = registry.powerUps.emplace(entity);
 	powerup.type = PowerupType::BATTERY;
@@ -419,7 +419,7 @@ Entity create_protein_powerup(RenderSystem* renderer, const vec2& position, cons
 
 	// Setting initial values, scale is negative to make it face the opposite way
 	motion.scale = vec2({ -bounds.x, bounds.y });
-	create_mesh(renderer, motion.position, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::PROTEIN_POWERUP, TEXTURE_ASSET_ID::TEXTURE_COUNT, GEOMETRY_BUFFER_ID::PROTEIN_POWER, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::PROTEIN_POWER);
 
 	// Create and (empty) powerup component to be able to refer to all minions
 	auto& powerup = registry.powerUps.emplace(entity);
@@ -451,7 +451,7 @@ Entity create_grape_powerup(RenderSystem* renderer, const vec2& position, const 
 
 	// Setting initial values, scale is negative to make it face the opposite way
 	motion.scale = vec2({ -bounds.x, bounds.y });
-	create_mesh(renderer, motion.position, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::GRAPE_POWERUP, TEXTURE_ASSET_ID::TEXTURE_COUNT, GEOMETRY_BUFFER_ID::GRAPE, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::GRAPE);
 
 	// Create and (empty) powerup component to be able to refer to all minions
 	auto& powerup = registry.powerUps.emplace(entity);
@@ -483,7 +483,7 @@ Entity create_lemon_powerup(RenderSystem* renderer, const vec2& position, const 
 
 	// Setting initial values, scale is negative to make it face the opposite way
 	motion.scale = vec2({ -bounds.x, bounds.y });
-	create_mesh(renderer, motion.position, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::LEMON_POWERUP, TEXTURE_ASSET_ID::TEXTURE_COUNT, GEOMETRY_BUFFER_ID::LEMON, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::LEMON);
 
 	// Create and (empty) powerup component to be able to refer to all minions
 	auto& powerup = registry.powerUps.emplace(entity);
@@ -519,7 +519,7 @@ Entity create_cherry_powerup(RenderSystem* renderer, const vec2& position, const
 	auto& powerup = registry.powerUps.emplace(entity);
 	powerup.type = PowerupType::CHERRY;
 
-	create_mesh(renderer, motion.position, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::LEMON_POWERUP, TEXTURE_ASSET_ID::TEXTURE_COUNT, GEOMETRY_BUFFER_ID::LEMON, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::LEMON);
 
 	registry.renderRequests.insert(
 		entity,
@@ -551,7 +551,7 @@ Entity create_shield_powerup(RenderSystem* renderer, const vec2& position, const
 	// Create and (empty) powerup component to be able to refer to all minions
 	auto& powerup = registry.powerUps.emplace(entity);
 	powerup.type = PowerupType::SHIELD;
-	create_mesh(renderer, motion.position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::BATTERY_POWERUP, TEXTURE_ASSET_ID::BATTERY_POWERUP_NM, GEOMETRY_BUFFER_ID::BATTERY, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BATTERY);
 
 	registry.renderRequests.insert(
 		entity,
@@ -583,7 +583,7 @@ Entity create_cactus_powerup(RenderSystem* renderer, const vec2& position, const
 	// Create and (empty) powerup component to be able to refer to all minions
 	auto& powerup = registry.powerUps.emplace(entity);
 	powerup.type = PowerupType::CACTUS;
-	create_mesh(renderer, motion.position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::BATTERY_POWERUP, TEXTURE_ASSET_ID::BATTERY_POWERUP_NM, GEOMETRY_BUFFER_ID::BATTERY, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BATTERY);
 
 	registry.renderRequests.insert(
 		entity,
@@ -610,7 +610,7 @@ Entity create_lemon_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, floa
 
 	vec3 color = { 40,40,0 };
 	registry.colors.insert(entity, color);
-	create_mesh(renderer, pos, velocity, { 0.4 * motion.scale.x, 0.8 * motion.scale.y }, angle, entity, TEXTURE_ASSET_ID::BULLET, TEXTURE_ASSET_ID::BULLET_NM, GEOMETRY_BUFFER_ID::BULLET, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BULLET);
 
 	registry.renderRequests.insert(
 		entity,
@@ -639,7 +639,7 @@ Entity create_fast_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, float
 
 	vec3 color = { 40,0,0 };
 	registry.colors.insert(entity, color);
-	create_mesh(renderer, pos, velocity, { 0.4 * motion.scale.x, 0.8 * motion.scale.y }, angle, entity, TEXTURE_ASSET_ID::BULLET, TEXTURE_ASSET_ID::BULLET_NM, GEOMETRY_BUFFER_ID::BULLET, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BULLET);
 
 	registry.renderRequests.insert(
 		entity,
@@ -664,7 +664,7 @@ Entity create_cactus_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, flo
 	motion.scale = vec2(50.f, 50.f);
 	registry.bullets.emplace(entity);
 
-	create_mesh(renderer, pos, velocity, { 0.4 * motion.scale.x, 0.8 * motion.scale.y }, angle, entity, TEXTURE_ASSET_ID::BULLET, TEXTURE_ASSET_ID::BULLET_NM, GEOMETRY_BUFFER_ID::BULLET, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BULLET);
 
 	registry.renderRequests.insert(
 		entity,
@@ -691,7 +691,7 @@ Entity create_orange_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, flo
 
 	vec3 color = { 3,1,0 };
 	registry.colors.insert(entity, color);
-	create_mesh(renderer, pos, velocity, { 0.4 * motion.scale.x, 0.8 * motion.scale.y }, angle, entity, TEXTURE_ASSET_ID::BULLET, TEXTURE_ASSET_ID::BULLET_NM, GEOMETRY_BUFFER_ID::BULLET, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BULLET);
 
 	registry.renderRequests.insert(
 		entity,
@@ -719,7 +719,7 @@ Entity create_dodger(RenderSystem* renderer, const vec2& position, const vec2& b
 	motion.scale = vec2({ -bounds.x, bounds.y });
 	/*vec3 color = { 0.8,0.8,0.0 };
 	registry.colors.insert(entity, color);*/
-	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::MINION);
 
 
 	registry.shooters.emplace(entity);
@@ -748,7 +748,7 @@ Entity create_split_shooter(RenderSystem* renderer, const vec2& position, const 
 	motion.position = position;
 	motion.scale = vec2({ -bounds.x, bounds.y });
 
-	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::MINION);
 	registry.shooters.emplace(entity);
 	registry.splitShooters.emplace(entity);
 
@@ -781,7 +781,7 @@ Entity create_charger(RenderSystem* renderer, const vec2& position, const vec2& 
 	motion.scale = vec2({ -bounds.x, bounds.y });
 	vec3 color = { 0.5,0.2,0.2 };
 	registry.colors.insert(entity, color);
-	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::MINION);
 
 	registry.chargers.emplace(entity);
 
@@ -820,7 +820,7 @@ Entity create_boss(RenderSystem* renderer, const vec2& position, const vec2& bou
 	/*vec3 color = { 0.5,0.2,0.2 };
 	registry.colors.insert(entity, color);*/
 
-	create_mesh(renderer, position, motion.velocity, {motion.scale.x * 1.5, motion.scale.y * 1.5}, motion.angle, entity, TEXTURE_ASSET_ID::BOSS_D0, TEXTURE_ASSET_ID::BOSS_D0_N, GEOMETRY_BUFFER_ID::BOSS, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BOSS);
 
 	registry.renderRequests.insert(
 		entity,
@@ -853,7 +853,7 @@ Entity create_tank(RenderSystem* renderer, const vec2& position, const vec2& bou
 	motion.scale = vec2({ -bounds.x, bounds.y });
 	vec3 color = { 0,0,0 };
 	registry.colors.insert(entity, color);
-	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::MINION);
 	registry.tanks.emplace(entity);
 
 	registry.renderRequests.insert(
@@ -884,7 +884,7 @@ Entity create_sniper(RenderSystem* renderer, const vec2& position, const vec2& b
 	motion.scale = vec2({ -bounds.x, bounds.y });
 	/*vec3 color = { 0.2,0.8,0.8 };
 	registry.colors.insert(entity, color);*/
-	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::MINION);
 
 	registry.snipers.emplace(entity);
 
@@ -930,7 +930,7 @@ Entity create_roamer(RenderSystem* renderer, const vec2& position, const vec2& b
 	/*vec3 color = { 0,1,0 };
 	registry.colors.insert(entity, color);*/
 
-	create_mesh(renderer, position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::MINION, TEXTURE_ASSET_ID::MINION_NM, GEOMETRY_BUFFER_ID::MINION, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::MINION);
 
 	registry.roamers.emplace(entity);
 
@@ -977,7 +977,7 @@ Entity create_cleaner(RenderSystem* renderer, const vec2& position, const vec2& 
 
 	registry.roamers.emplace(entity);
 	registry.cleaners.emplace(entity);
-	create_mesh(renderer, motion.position, motion.velocity, motion.scale, motion.angle, entity, TEXTURE_ASSET_ID::BATTERY_POWERUP, TEXTURE_ASSET_ID::BATTERY_POWERUP_NM, GEOMETRY_BUFFER_ID::BATTERY, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BATTERY);
 
 	registry.renderRequests.insert(
 		entity,
@@ -1008,7 +1008,7 @@ Entity create_enemy_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, floa
 	bullet.friendly = false;
 	bullet.damage = damage;
 	registry.colors.insert(entity, color);
-	create_mesh(renderer, pos, velocity, { 0.4 * motion.scale.x, 0.8 * motion.scale.y }, angle, entity, TEXTURE_ASSET_ID::BULLET, TEXTURE_ASSET_ID::BULLET_NM, GEOMETRY_BUFFER_ID::BULLET, false);
+	attach_collision_mesh(renderer, entity, GEOMETRY_BUFFER_ID::BULLET);
 
 	registry.renderRequests.insert(
 		entity,
@@ -1020,26 +1020,8 @@ Entity create_enemy_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, floa
 }
 
 
-Entity create_mesh(RenderSystem* renderer, vec2 pos, vec2 velocity, vec2 scale, float angle, Entity object_entity, TEXTURE_ASSET_ID texture_id_one, TEXTURE_ASSET_ID texture_id_two, GEOMETRY_BUFFER_ID geometry_id, bool display) {
-	auto entity = Entity();
-	Mesh& mesh = renderer->getMesh(geometry_id);
-	registry.meshPtrs.emplace(entity, &mesh);
-	registry.Mesh_entity.emplace(entity);
-	registry.Entity_Mesh_Entity.insert(object_entity, entity);
-	Motion& motion = registry.motions.emplace(entity);
-	motion.position = pos;
-	motion.angle = angle;
-	motion.velocity = velocity;
-	motion.scale = scale;
-	if (display) {
-		registry.renderRequests.insert(
-			entity,
-			{ texture_id_one,
-				texture_id_two,
-			 EFFECT_ASSET_ID::CHICKEN,
-			geometry_id });
-	}
-	return entity;
+void attach_collision_mesh(RenderSystem* renderer, Entity entity, GEOMETRY_BUFFER_ID geometry_id) {
+	registry.collisionMeshes.emplace(entity, &renderer->getMesh(geometry_id));
 }
 
 
@@ -1059,27 +1041,6 @@ Entity create_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, float angl
 	}
 }
 
-
-Entity create_mesh(RenderSystem* renderer, vec2 pos, vec2 scale, float angle, Entity object_entity, TEXTURE_ASSET_ID texture_id_one, TEXTURE_ASSET_ID texture_id_two, GEOMETRY_BUFFER_ID geometry_id, bool display) {
-	auto entity = Entity();
-	Mesh& mesh = renderer->getMesh(geometry_id);
-	registry.meshPtrs.emplace(entity, &mesh);
-	registry.Entity_Mesh_Entity.insert(object_entity, entity);
-	Motion& motion = registry.motions.emplace(entity);
-	motion.position = pos;
-	motion.angle = angle;
-	motion.scale = scale;
-	motion.velocity = { 0.f, 0.f };
-	if (display) {
-		registry.renderRequests.insert(
-			entity,
-			{ texture_id_one,
-				texture_id_two,
-			 EFFECT_ASSET_ID::CHICKEN,
-			geometry_id });
-	}
-	return entity;
-}
 
 Entity create_cursor(RenderSystem* /*renderer*/, const vec2& position)
 {

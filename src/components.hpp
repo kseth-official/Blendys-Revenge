@@ -174,10 +174,6 @@ static const std::map<Direction, std::string> boss_direction_mesh = {
 	{Direction::RIGHT, mesh_path("boss_right.obj")}
 };
 
-struct Mesh_entity {
-
-};
-
 struct Roamer {
 
 };
