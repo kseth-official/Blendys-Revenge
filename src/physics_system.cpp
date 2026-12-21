@@ -538,6 +538,7 @@ bool checkMeshCollisionSAT(Mesh* mesh, const Motion& motion_one, Mesh* otherMesh
 
 		axes.clear();
 		calculateMeshAxes(shape, axes);
+		const size_t shape_axis_count = axes.size();
 
 		for (size_t index = 0; index < otherMesh->vertex_indices.size(); index += 3) {
 			if (index + 2 >= otherMesh->vertex_indices.size()) {
@@ -558,6 +559,8 @@ bool checkMeshCollisionSAT(Mesh* mesh, const Motion& motion_one, Mesh* otherMesh
 				continue;
 			}
 
+			// Each triangle pair is tested against its own edge normals only.
+			axes.resize(shape_axis_count);
 			calculateMeshAxes(otherShape, axes);
 
 			if (checkForCollision(shape, otherShape, axes)) {
