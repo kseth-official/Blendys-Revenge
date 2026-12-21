@@ -128,6 +128,7 @@ void RenderSystem::start_texture_decoding()
 	decoded_textures.assign(texture_paths.size(), DecodedTexture());
 	next_texture_to_decode = 0;
 	decoded_texture_bytes = 0;
+	texture_decode_cancelled = false;
 
 	const unsigned hardware_threads = std::thread::hardware_concurrency();
 	const unsigned worker_count = std::max(1u, std::min(MAX_TEXTURE_DECODE_THREADS, hardware_threads > 1 ? hardware_threads - 1 : 1u));
@@ -145,9 +146,9 @@ void RenderSystem::decode_textures_worker()
 		{
 			std::unique_lock<std::mutex> lock(texture_decode_mutex);
 			texture_decode_cv.wait(lock, [this] {
-				return next_texture_to_decode >= texture_paths.size() || decoded_texture_bytes < MAX_DECODED_TEXTURE_BYTES;
+				return texture_decode_cancelled || next_texture_to_decode >= texture_paths.size() || decoded_texture_bytes < MAX_DECODED_TEXTURE_BYTES;
 			});
-			if (next_texture_to_decode >= texture_paths.size()) {
+			if (texture_decode_cancelled || next_texture_to_decode >= texture_paths.size()) {
 				return;
 			}
 			index = next_texture_to_decode++;
@@ -166,6 +167,25 @@ void RenderSystem::decode_textures_worker()
 		}
 		texture_decode_cv.notify_all();
 	}
+}
+
+void RenderSystem::stop_texture_decoding()
+{
+	{
+		std::lock_guard<std::mutex> lock(texture_decode_mutex);
+		texture_decode_cancelled = true;
+	}
+	texture_decode_cv.notify_all();
+	for (std::thread& thread : texture_decode_threads) {
+		thread.join();
+	}
+	texture_decode_threads.clear();
+	for (DecodedTexture& decoded : decoded_textures) {
+		stbi_image_free(decoded.pixels);
+	}
+	decoded_textures.clear();
+	decoded_textures.shrink_to_fit();
+	decoded_texture_bytes = 0;
 }
 
 void RenderSystem::initializeGlTextures()
@@ -207,12 +227,7 @@ void RenderSystem::initializeGlTextures()
 		texture_decode_cv.notify_all();
     }
 
-	for (std::thread& thread : texture_decode_threads) {
-		thread.join();
-	}
-	texture_decode_threads.clear();
-	decoded_textures.clear();
-	decoded_textures.shrink_to_fit();
+	stop_texture_decoding();
 	gl_has_errors();
 }
 
@@ -393,6 +408,8 @@ void RenderSystem::initializeParticleSystem()
 
 RenderSystem::~RenderSystem()
 {
+	stop_texture_decoding();
+
 	// Don't need to free gl resources since they last for as long as the program,
 	// but it's polite to clean after yourself.
 	glDeleteBuffers((GLsizei)vertex_buffers.size(), vertex_buffers.data());

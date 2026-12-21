@@ -506,7 +506,10 @@ private:
 	std::condition_variable texture_decode_cv;
 	size_t next_texture_to_decode = 0;
 	size_t decoded_texture_bytes = 0;
+	bool texture_decode_cancelled = false;
 	void decode_textures_worker();
+	// Joins the workers and frees any pixels that were never uploaded.
+	void stop_texture_decoding();
 
 	// Debugging FPS
 	void debug_fps(const mat3& projection);
