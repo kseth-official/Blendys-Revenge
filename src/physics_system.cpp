@@ -22,6 +22,42 @@ Mesh* getMeshForEntity(const Entity& entity);
 
 namespace {
 
+enum CollisionLayer : uint8_t {
+	LAYER_PLAYER = 1 << 0,
+	LAYER_MINION = 1 << 1,
+	LAYER_BOSS = 1 << 2,
+	LAYER_BULLET = 1 << 3,
+	LAYER_ENEMY_BULLET = 1 << 4,
+	LAYER_POWERUP = 1 << 5,
+};
+
+uint8_t get_collision_layers(const Entity& entity)
+{
+	uint8_t layers = 0;
+	if (registry.players.has(entity)) layers |= LAYER_PLAYER;
+	if (registry.minions.has(entity)) layers |= LAYER_MINION;
+	if (registry.boss.has(entity)) layers |= LAYER_BOSS;
+	if (registry.bullets.has(entity)) layers |= LAYER_BULLET;
+	if (registry.enemyBullets.has(entity)) layers |= LAYER_ENEMY_BULLET;
+	if (registry.powerUps.has(entity)) layers |= LAYER_POWERUP;
+	return layers;
+}
+
+// Must accept every pair for which collides() can report a hit or apply
+// minion separation.
+bool layers_can_interact(uint8_t first, uint8_t second)
+{
+	auto is_pair = [first, second](uint8_t a, uint8_t b) {
+		return ((first & a) && (second & b)) || ((first & b) && (second & a));
+	};
+	return is_pair(LAYER_MINION, LAYER_MINION)
+		|| is_pair(LAYER_MINION, LAYER_BULLET)
+		|| is_pair(LAYER_PLAYER, LAYER_ENEMY_BULLET)
+		|| is_pair(LAYER_PLAYER, LAYER_MINION)
+		|| is_pair(LAYER_PLAYER, LAYER_POWERUP)
+		|| is_pair(LAYER_BOSS, LAYER_POWERUP);
+}
+
 // A mesh triangle reduced to the corners inside the overlap box, with the
 // edge normals used as separating axes.
 struct ClippedTriangle
@@ -550,34 +586,38 @@ void PhysicsSystem::step(float elapsed_ms)
 	detect_collisions();
 }
 
-// Check for collisions between all moving entities
+// Check for collisions between all moving entities. Pairs whose layers can
+// never interact are skipped before reaching collides().
 void PhysicsSystem::detect_collisions()
 {
-	ComponentContainer<Mesh_collision>& mesh_Collision_container = registry.mesh_collision;
-	for (uint i = 0; i < mesh_Collision_container.entities.size(); i++)
-	{
-		Entity entity_i = mesh_Collision_container.entities[i];
-		if (registry.motions.has(entity_i)) {
-			Motion& motion_i = registry.motions.get(entity_i);
-			// note starting j at i+1 to compare all (i,j) pairs only once (and to not compare with itself)
-			for (uint j = i + 1; j < mesh_Collision_container.components.size(); j++)
+	collision_proxies.clear();
+	for (const Entity& entity : registry.mesh_collision.entities) {
+		if (!registry.motions.has(entity)) {
+			continue;
+		}
+		const uint8_t layers = get_collision_layers(entity);
+		if (layers == 0) {
+			continue;
+		}
+		collision_proxies.push_back({ entity, &registry.motions.get(entity), layers });
+	}
+
+	// note starting j at i+1 to compare all (i,j) pairs only once (and to not compare with itself)
+	for (size_t i = 0; i < collision_proxies.size(); i++) {
+		CollisionProxy& first = collision_proxies[i];
+		for (size_t j = i + 1; j < collision_proxies.size(); j++) {
+			CollisionProxy& second = collision_proxies[j];
+			if (!layers_can_interact(first.layers, second.layers)) {
+				continue;
+			}
+			if (collides(first.entity, second.entity, *first.motion, *second.motion))
 			{
-				Entity entity_j = mesh_Collision_container.entities[j];
-				if (registry.motions.has(entity_j)) {
-					Motion& motion_j = registry.motions.get(entity_j);
-					if (collides(entity_i, entity_j, motion_i, motion_j))
-					{
-						// Create a collisions event
-						// We are abusing the ECS system a bit in that we potentially insert muliple collisions for the same entity
-						registry.collisions.emplace_with_duplicates(entity_i, entity_j);
-						registry.collisions.emplace_with_duplicates(entity_j, entity_i);
-
-					}
-				}
-
+				// Create a collisions event
+				// We are abusing the ECS system a bit in that we potentially insert muliple collisions for the same entity
+				registry.collisions.emplace_with_duplicates(first.entity, second.entity);
+				registry.collisions.emplace_with_duplicates(second.entity, first.entity);
 			}
 		}
-		
 	}
 }
 
