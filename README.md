@@ -12,7 +12,11 @@ My role was primarily as a Programmer, Project Manager, and Game Designer.
 ## Some things I programmed:
 - Blinn-Phong Illumination using Normal Mapping for the sprites
 - Oscillating Rainbow Shader For Giant Minion
-- Particle System With Instanced Rendering (For initial-game particles)
+- Particle System With Instanced Rendering (Bullet Collisions)
+- Uniform-Grid Broad Phase + Optimized SAT Mesh Collision Detection (up to 5-14× faster)
+- Separate Worker Threads for texture loading (fast startup time)
+- Shared OBJ Mesh Cache (each model parsed once across physics and rendering)
+- Mute and Minimized Launch Options for quiet, non-intrusive debug runs
 - Audio Triggers
 - Game Score Counter
 - FPS Counter (Press 'F' to view)
