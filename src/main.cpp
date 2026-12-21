@@ -77,6 +77,9 @@ int main(int argc, char* argv[])
 	PhysicsSystem physics;
 	AISystem ai;
 
+	// Texture decoding needs no GL context, so it overlaps window and audio setup.
+	renderer.start_texture_decoding();
+
 	// Initializing window
 	GLFWwindow* window = world.create_window(mute_audio, start_minimized);
 	if (!window) {
