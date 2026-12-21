@@ -717,10 +717,28 @@ void RenderSystem::draw()
 
 	for (Entity entity : registry.renderRequests.entities)
 	{
-		if (!registry.motions.has(entity) || registry.bullets.has(entity) || registry.powerUps.has(entity) || registry.helpScreens.has(entity) || registry.cursor.has(entity) || registry.panel.has(entity) || registry.cutScenes.has(entity))
+		if (!registry.motions.has(entity) || registry.bullets.has(entity) || registry.powerUps.has(entity) || registry.helpScreens.has(entity) || registry.cursor.has(entity) || registry.panel.has(entity) || registry.cutScenes.has(entity)
+			|| registry.minions.has(entity) || registry.players.has(entity))
 			continue;
 
 		drawTexturedMesh(entity, projection_2D);
+	}
+
+	// Characters go over the scenery: the boss, then the other minions, then Blendy on top.
+	for (Entity entity : registry.boss.entities)
+	{
+		if (registry.renderRequests.has(entity) && registry.motions.has(entity))
+			drawTexturedMesh(entity, projection_2D);
+	}
+	for (Entity entity : registry.minions.entities)
+	{
+		if (!registry.boss.has(entity) && registry.renderRequests.has(entity) && registry.motions.has(entity))
+			drawTexturedMesh(entity, projection_2D);
+	}
+	for (Entity entity : registry.players.entities)
+	{
+		if (registry.renderRequests.has(entity) && registry.motions.has(entity))
+			drawTexturedMesh(entity, projection_2D);
 	}
 
 	drawParticles(projection_2D);
