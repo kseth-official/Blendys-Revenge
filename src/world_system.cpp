@@ -824,10 +824,6 @@ bool WorldSystem::step(float elapsed_ms_since_last_update) {
 		handle_cutScenes();
 	}
 
-	for (Entity e : registry.panel.entities) {
-		registry.remove_all_components_of(e);
-	}
-
 	if (registry.boss_spawned) {
 		update_boss_animation(elapsed_ms_since_last_update);
 	}
@@ -883,7 +879,6 @@ bool WorldSystem::step(float elapsed_ms_since_last_update) {
 
 	// reduce window brightness if any of the present chickens is dying
 	screen.darken_screen_factor = 1 - min_counter_ms / 3000;
-	health_bar_frame = createHealthBar(renderer, HEALTH_BAR_FRAME_POSITION, HEALTH_BAR_FRAME_BOUNDS);
 
 	if (registry.score >= SECOND_CUT_SCORE && cutscene_stage == FIRST_CUT_SCENE_END) {
 		cutscene_active = true;
@@ -949,6 +944,7 @@ void WorldSystem::restart_game() {
 	game_background = create_background(renderer, CENTER_OF_SCREEN, BACKGROUND_BOUNDS);
 	player_blendy = create_blendy(renderer, BLENDY_START_POSITION, BLENDY_BOUNDS);
 	update_health_bar();
+	health_bar_frame = createHealthBar(renderer, HEALTH_BAR_FRAME_POSITION, HEALTH_BAR_FRAME_BOUNDS);
 	directional_light = create_directional_light(renderer, BOTTOM_RIGHT_OF_SCREEN_DIRECTIONAL_LIGHT, DIRECTIONAL_LIGHT_BOUNDS, CAMERA_POSITION);
 	fps_counter = create_fps_counter(renderer, FPS_COUNTER_TRANSLATION_FROM_BOTTOM_LEFT_OF_SCREEN, FPS_COUNTER_SCALE, FPS_TEXT_COLOR);
 	score_counter = create_score_counter(renderer, SCORE_COUNTER_TRANSLATION_FROM_BOTTOM_LEFT_OF_SCREEN, SCORE_COUNTER_SCALE, SCORE_TEXT_COLOR);
@@ -1092,7 +1088,6 @@ void WorldSystem::hit_enemy(const Entity& target, const int& damage) {
 		/*if (registry.loots.has(target)) {
 			create_shield_powerup(renderer, registry.motions.get(target).position, SHIELD_POWERUP_BOUNDS);
 		}*/
-		registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(target));
 		registry.remove_all_components_of(target);
 	} else {
 		Mix_PlayChannel(-1, minion_hurt, 0);
@@ -1120,7 +1115,6 @@ void WorldSystem::handle_collisions() {
 				int damage = registry.minions.get(entity_other).damage;
 				hit_player(damage);
 				if (!registry.boss.has(entity_other)) {
-					registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity_other));
 					registry.remove_all_components_of(entity_other);
 				}
 			}
@@ -1128,7 +1122,6 @@ void WorldSystem::handle_collisions() {
 				if (!registry.bullets.get(entity_other).friendly) {
 					int damage = registry.bullets.get(entity_other).damage;
 					spawn_bullet_explosion(entity_other);
-					registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity_other));
 					registry.remove_all_components_of(entity_other);
 					hit_player(damage);
 				}
@@ -1141,7 +1134,6 @@ void WorldSystem::handle_collisions() {
 					blendy.health = blendy.max_health;
 					update_health_bar();
 					Mix_PlayChannel(-1, powerup_pickup_battery, 0);
-					registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity_other));
 					registry.remove_all_components_of(entity_other);
 				}
 				else if (powerup.type == PowerupType::PROTEIN) {
@@ -1237,7 +1229,6 @@ void WorldSystem::handle_collisions() {
 				const int damage = bullet.damage;
 				spawn_bullet_explosion(entity);
 				hit_enemy(entity_other, damage);
-				registry.remove_all_components_of(registry.Entity_Mesh_Entity.get(entity));
 				registry.remove_all_components_of(entity);
 			}
 		}

@@ -84,9 +84,7 @@ Entity create_boss(RenderSystem* renderer, const vec2& position, const vec2& bou
 Entity create_cactus_powerup(RenderSystem* renderer, const vec2& position, const vec2& bounds);
 Entity create_cactus_bullet(RenderSystem* renderer, vec2 pos, vec2 velocity, float angle);
 
-Entity create_mesh(RenderSystem* renderer, vec2 pos, vec2 velocity, vec2 scale, float angle, Entity object_entity, TEXTURE_ASSET_ID texture_id_one, TEXTURE_ASSET_ID texture_id_two, GEOMETRY_BUFFER_ID geometry_id, bool display);
-
-Entity create_mesh(RenderSystem* renderer, vec2 pos, vec2 scale, float angle, Entity object_entity, TEXTURE_ASSET_ID texture_id_one, TEXTURE_ASSET_ID texture_id_two, GEOMETRY_BUFFER_ID geometry_id, bool display);
+void attach_collision_mesh(RenderSystem* renderer, Entity entity, GEOMETRY_BUFFER_ID geometry_id);
 
 
 Entity createCutScene(RenderSystem* renderer, vec2 pos, vec2 bounds, int stage);

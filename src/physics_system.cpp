@@ -308,20 +308,8 @@ bool collides(const Entity& entity1, const Entity& entity2, Motion& motion1, Mot
 		Box overlapBox = calculate_overlap_area(motion1.position, halfBB_one, motion2.position, halfBB_two);
 		//if (registry.meshPtrs.has(entity1) && registry.meshPtrs.has(entity2)) {
 
-		Mesh* mesh_one = NULL;
-		Mesh* mesh_two = NULL;
-		if (registry.Entity_Mesh_Entity.has(entity1)) {
-			Entity& mesh_one_entity = registry.Entity_Mesh_Entity.get(entity1);
-			if (registry.meshPtrs.has(mesh_one_entity)) {
-				mesh_one = registry.meshPtrs.get(mesh_one_entity);
-			}
-		}
-		if (registry.Entity_Mesh_Entity.has(entity2)) {
-			Entity& mesh_two_entity = registry.Entity_Mesh_Entity.get(entity2);
-			if (registry.meshPtrs.has(mesh_two_entity)) {
-				mesh_two = registry.meshPtrs.get(mesh_two_entity);
-			}
-		}
+		Mesh* mesh_one = registry.collisionMeshes.has(entity1) ? registry.collisionMeshes.get(entity1) : NULL;
+		Mesh* mesh_two = registry.collisionMeshes.has(entity2) ? registry.collisionMeshes.get(entity2) : NULL;
 		Mesh* mesh_one_temp = getMeshForEntity(entity1);
 		Mesh* mesh_two_temp = getMeshForEntity(entity2);
 		if (mesh_one_temp != nullptr) {
@@ -384,7 +372,9 @@ void PhysicsSystem::step(float elapsed_ms)
 	auto& motion_registry = registry.motions;
 	static float accumulatedTime = 0.0f;
 	accumulatedTime += elapsed_ms;
-	for (uint i = 0; i < motion_registry.size(); i++)
+	// Iterates backwards because removing an entity swaps the last one into
+	// its slot, which a forward loop would then skip.
+	for (uint i = (uint)motion_registry.size(); i-- > 0;)
 	{
 		Motion& motion = motion_registry.components[i];
 		Entity entity = motion_registry.entities[i];
@@ -492,14 +482,6 @@ void PhysicsSystem::step(float elapsed_ms)
 				motion.position.y = new_y;
 			}
 			
-
-			//Entity& mesh_entity = registry.Entity_Mesh_Entity.get(entity);
-			//Motion& mesh_motion = motion;
-			//if (registry.motions.has(mesh_entity)) {
-			//	mesh_motion = registry.motions.get(mesh_entity);
-			//	//mesh_motion = motion;
-			//	mesh_motion.position = motion.position;
-			//}
 
 			Minion& minion = registry.minions.get(entity);
 			
