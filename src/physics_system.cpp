@@ -28,9 +28,22 @@ struct ClippedTriangle
 {
 	std::array<vec2, 3> points;
 	std::array<vec2, 3> axes;
+	vec2 min_corner;
+	vec2 max_corner;
 	int point_count = 0;
 	int axis_count = 0;
 };
+
+// For two full triangles SAT is exact, so disjoint bounds already prove there
+// is no overlap. Clipped points/segments keep their full SAT behaviour.
+bool bounds_rule_out_overlap(const ClippedTriangle& first, const ClippedTriangle& second)
+{
+	if (first.axis_count < 3 || second.axis_count < 3) {
+		return false;
+	}
+	return first.max_corner.x < second.min_corner.x || second.max_corner.x < first.min_corner.x
+		|| first.max_corner.y < second.min_corner.y || second.max_corner.y < first.min_corner.y;
+}
 
 std::vector<vec2> sat_world_vertices;
 std::vector<ClippedTriangle> sat_triangles_one;
@@ -61,6 +74,12 @@ void clip_mesh_to_box(const Mesh& mesh, const Motion& motion, const Box& overlap
 		}
 		if (triangle.point_count == 0) {
 			continue;
+		}
+		triangle.min_corner = triangle.points[0];
+		triangle.max_corner = triangle.points[0];
+		for (int corner = 1; corner < triangle.point_count; corner++) {
+			triangle.min_corner = min(triangle.min_corner, triangle.points[corner]);
+			triangle.max_corner = max(triangle.max_corner, triangle.points[corner]);
 		}
 
 		for (int edge_start = 0; edge_start < triangle.point_count; edge_start++) {
@@ -606,6 +625,9 @@ bool checkMeshCollisionSAT(Mesh* mesh, const Motion& motion_one, Mesh* otherMesh
 
 	for (const ClippedTriangle& triangle_one : sat_triangles_one) {
 		for (const ClippedTriangle& triangle_two : sat_triangles_two) {
+			if (bounds_rule_out_overlap(triangle_one, triangle_two)) {
+				continue;
+			}
 			if (overlap_on_axes(triangle_one, triangle_two, triangle_one)
 				&& overlap_on_axes(triangle_one, triangle_two, triangle_two)) {
 				return true;
